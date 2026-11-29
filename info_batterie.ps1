@@ -4,7 +4,7 @@
 # ============================================================
 # Source de vérité de version : fichier VERSION à la racine du projet.
 # Garder $ScriptVersion synchronisé avec VERSION à chaque bump (convention §1).
-$ScriptVersion = "2.1.003"
+$ScriptVersion = "2.7.000"
 
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 Add-Type -AssemblyName System.Windows.Forms
@@ -50,18 +50,21 @@ function Get-XmlInt($v) {
 # Une entrée par nœud <Battery> : chaque champ est lu DANS son propre nœud, donc une valeur
 # absente reste vide pour cette batterie sans décaler les suivantes (≠ ancien appariement par position).
 $batteries = [System.Collections.Generic.List[PSObject]]::new()
-$xmlBatts  = if ($reportXml) { @($reportXml.BatteryReport.Batteries.Battery | Where-Object { $_ }) } else { @() }
+$xmlBatts  = @(if ($reportXml) { $reportXml.BatteryReport.Batteries.Battery | Where-Object { $_ } })   # @( if ) : voir Update-Charge
 [int]$k = 1
 foreach ($xb in $xmlBatts) {
-    $cyc = Get-XmlInt $xb.CycleCount   # 0 = non communiqué (le rapport HTML affiche « - »)
+    $cyc = Get-XmlInt $xb.CycleCount   # 0 = non communiqué par le firmware (HP : 0 dans tout l'historique), jamais « 0 cycle »
     $batteries.Add([PSCustomObject]@{
         Name      = $(if ("$($xb.Id)".Trim()) { "$($xb.Id)".Trim() } else { "Batterie $k" })
         Mfg       = Get-XmlText $xb.Manufacturer
         Chemistry = Get-XmlText $xb.Chemistry
         DesignCap = Get-XmlInt  $xb.DesignCapacity
         FullCap   = Get-XmlInt  $xb.FullChargeCapacity
-        Cycles    = $(if ($cyc -gt 0) { "$cyc" } else { "N/A" })
+        Cycles    = $(if ($cyc -gt 0) { "$cyc" } else { "n.c." })
         Health    = 0.0
+        # Garde-fou firmware (voir plus bas) : capacité de référence retenue pour l'usure
+        RefCap    = [int64]0; Estimated = $false; RefDate = $null
+        RawId     = "$($xb.Id)"; RawMfg = "$($xb.Manufacturer)"; RawSerial = "$($xb.SerialNumber)"
     })
     $k++
 }
@@ -71,7 +74,8 @@ if ($batteries.Count -eq 0) {
     for ([int]$i = 1; $i -le $nbWin; $i++) {
         $batteries.Add([PSCustomObject]@{
             Name = "Batterie $i"; Mfg = "—"; Chemistry = "—"
-            DesignCap = [int64]0; FullCap = [int64]0; Cycles = "N/A"; Health = 0.0
+            DesignCap = [int64]0; FullCap = [int64]0; Cycles = "n.c."; Health = 0.0
+            RefCap = [int64]0; Estimated = $false; RefDate = $null; RawId = ""; RawMfg = ""; RawSerial = ""
         })
     }
 }
@@ -95,9 +99,84 @@ for ([int]$i = 0; $i -lt $batteries.Count; $i++) {
         if ($f -and $f.FullChargedCapacity -gt 0) { $b.FullCap = [int64]$f.FullChargedCapacity }
     }
 }
+# ============================================================
+# GARDE-FOU FIRMWARE : CAPACITÉ D'ORIGINE NON FIABLE
+# ============================================================
+# Mesuré sur un HP Spectre x360 13-w0XX (BIOS F.52, 24/11/2026) : le firmware RECOPIE la capacité actuelle dans
+# DesignCapacity — 85 relevés sur 85 avec DesignCapacity = FullChargeCapacity, valeur « d'origine » allant de 47 020 à
+# 58 965 mWh. Calcul brut : santé 100 % ; réalité : ≤ 86,5 %. Une vraie capacité d'origine ne varie jamais : si elle vaut
+# la capacité actuelle ET varie dans l'historique, elle est rejetée et la référence devient le PLUS HAUT relevé connu
+# (historique du rapport + fichier partagé ofbridge.battery-history/1 écrit par CyclObs). L'usure est alors un MINIMUM.
+$histEntries = @(if ($reportXml) { $reportXml.BatteryReport.History.HistoryEntry | Where-Object { $_ } })   # @( if ) : un seul relevé resterait un tableau
+$histDesign  = @($histEntries | ForEach-Object { Get-XmlInt $_.DesignCapacity } | Where-Object { $_ -gt 0 })
+$designVaries = @($histDesign | Select-Object -Unique).Count -gt 1
+# Plus haut relevé de l'historique (capacité d'origine déclarée OU pleine charge), avec sa date
+$histMax = [int64]0; $histMaxDate = $null
+foreach ($h in $histEntries) {
+    foreach ($v in @((Get-XmlInt $h.DesignCapacity), (Get-XmlInt $h.FullChargeCapacity))) {
+        if ($v -gt $histMax) {
+            $histMax = $v
+            $histMaxDate = try { [datetime]::Parse("$($h.StartDate)", [Globalization.CultureInfo]::InvariantCulture) } catch { $null }
+        }
+    }
+}
+
+# Fichier partagé avec CyclObs (contrat : Cyclobs\Fichiers de suivid claude\CONTRAT_batterie-historique_ofbridge.md).
+# Clé = SHA-256 de « FABRICANT_PC|MODELE_PC|SERIE_PC|ID|FABRICANT|SERIE » (majuscules) : aucun numéro de série en clair.
+function Get-BatteryHistoryKey($b) {
+    try {
+        $cs  = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
+        $ser = "$((Get-CimInstance Win32_BIOS -ErrorAction Stop).SerialNumber)"
+    } catch { return $null }
+    $norm = { param($s) (("$s") -replace '\s+', ' ').Trim().ToUpperInvariant() }
+    $serN = & $norm $ser
+    if (-not $serN -or $serN -in @('TO BE FILLED BY O.E.M.', 'DEFAULT STRING', '0', 'SYSTEM SERIAL NUMBER', 'NONE', 'N/A')) { return $null }
+    $raw = (@($cs.Manufacturer, $cs.Model, $ser, $b.RawId, $b.RawMfg, $b.RawSerial) | ForEach-Object { & $norm $_ }) -join '|'
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($raw))) -replace '-', '').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+}
+function Get-SharedBatteryReference([string]$key) {
+    # Référence = maximum des referenceMWh de la clé, dans les deux emplacements. Lecture tolérante : tout échec = aucune référence.
+    $best = [PSCustomObject]@{ MWh = [int64]0; Date = $null }
+    if (-not $key) { return $best }
+    $exeDir = try { Split-Path ([System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName) } catch { $null }
+    if ($exeDir -and $exeDir -match '(?i)\\(WindowsPowerShell|PowerShell)\\') { $exeDir = $PSScriptRoot }
+    $paths = @((Join-Path $env:ProgramData 'OfbridgeLab\Batterie\batterie-historique.json'))
+    if ($exeDir) { $paths += (Join-Path $exeDir 'Historique\batterie-historique.json') }
+    foreach ($p in $paths) {
+        try {
+            if (-not (Test-Path -LiteralPath $p)) { continue }
+            $j = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8) | ConvertFrom-Json
+            if ($j.schema -ne 'ofbridge.battery-history/1' -or -not $j.batteries) { continue }
+            $entries = @($j.batteries.$key)
+            foreach ($e in $entries) {
+                $v = Get-XmlInt $e.referenceMWh
+                if ($v -gt $best.MWh) {
+                    $best.MWh  = $v
+                    $best.Date = try { [datetime]::Parse("$($e.referenceDate)", [Globalization.CultureInfo]::InvariantCulture) } catch { $null }
+                }
+            }
+        } catch { }
+    }
+    return $best
+}
+
+foreach ($b in $batteries) {
+    if ($b.FullCap -le 0) { continue }
+    $unreliable = ($b.DesignCap -le 0) -or ($b.DesignCap -eq $b.FullCap -and $designVaries)
+    if (-not $unreliable) { $b.RefCap = $b.DesignCap; continue }
+    # Candidats : capacité actuelle, fichier partagé, et l'historique du rapport (valeurs du PACK : 1 batterie seulement)
+    $ref = $b.FullCap; $refDate = $null
+    $shared = Get-SharedBatteryReference (Get-BatteryHistoryKey $b)
+    if ($shared.MWh -gt $ref) { $ref = $shared.MWh; $refDate = $shared.Date }
+    if ($nbBatt -eq 1 -and $histMax -gt $ref) { $ref = $histMax; $refDate = $histMaxDate }
+    if ($ref -gt $b.FullCap -or $b.DesignCap -gt 0) { $b.RefCap = $ref; $b.Estimated = $true; $b.RefDate = $refDate }
+}
+
 # Santé = $null quand elle ne peut pas être calculée (≠ 0 %, qui signifierait une batterie morte)
 foreach ($b in $batteries) {
-    $b.Health = if ($b.DesignCap -gt 0 -and $b.FullCap -gt 0) { [math]::Round(($b.FullCap / $b.DesignCap) * 100, 1) } else { $null }
+    $b.Health = if ($b.RefCap -gt 0 -and $b.FullCap -gt 0) { [math]::Min(100.0, [math]::Round(($b.FullCap / $b.RefCap) * 100, 1)) } else { $null }
 }
 
 # Agrégats pack (santé globale calculée sur les totaux — correct pour 1 ou N batteries)
@@ -106,30 +185,90 @@ $mfg       = $batteries[0].Mfg
 $chemistry = $batteries[0].Chemistry
 $designCap = ($batteries | Measure-Object -Property DesignCap -Sum).Sum
 $fullCap   = ($batteries | Measure-Object -Property FullCap   -Sum).Sum
+$refCap    = ($batteries | Measure-Object -Property RefCap    -Sum).Sum
+$healthEstimated = @($batteries | Where-Object { $_.Estimated }).Count -gt 0
+$healthRefDate   = @($batteries | Where-Object { $_.RefDate } | ForEach-Object { $_.RefDate }) | Select-Object -First 1
+# Plusieurs batteries : l'historique du rapport est celui du PACK — son plus haut relevé borne aussi la référence totale
+if ($nbBatt -gt 1 -and $healthEstimated -and $histMax -gt $refCap) { $refCap = $histMax; $healthRefDate = $histMaxDate }
 $cyclesList = ($batteries | ForEach-Object { $_.Cycles })
-$cycles    = ($cyclesList -join " / ")
+$cycles    = if (@($cyclesList | Where-Object { $_ -ne 'n.c.' }).Count -eq 0) { "non communiqué (firmware)" } else { ($cyclesList -join " / ") }
+
+# ── Cycles estimés (firmware muet) ──────────────────────────
+# Un cycle = une capacité pleine consommée, même en plusieurs fois. Chaque relevé de l'historique du rapport donne l'énergie
+# consommée sur batterie pendant sa période (ActiveDcEnergy en marche + CsDcEnergy en veille moderne) : cycles ≈ Σ énergie /
+# capacité pleine de la période. Valeur du PACK (l'historique est global). C'est un MINIMUM : rien n'est connu avant le début
+# de l'historique, qui n'est PAS la date d'installation de Windows (PC HP, 24/11/2026 : Windows installé le 07/05/2022, mis à
+# niveau le 25/02/2026, historique batterie à partir du 26/01/2024). BatteryChanged = batterie remplacée → on repart de zéro.
+# Mesuré sur ce PC : ≈ 137 cycles sur 1 033 jours ; recoupé sur 3 jours avec RecentUsage (même ordre, ±20 %) → indicatif.
+$cyclesEstimated = $false; $cyclesEst = $null; $cyclesFrom = $null; $cyclesBattChanged = $false
+if ($cycles -eq "non communiqué (firmware)" -and $histEntries.Count -gt 0) {
+    [double]$sumCyc = 0; [int64]$sumE = 0; $from = $null
+    foreach ($h in $histEntries) {
+        if ("$($h.BatteryChanged)".Trim() -notin @('', '0')) { $sumCyc = 0; $sumE = 0; $from = $null; $cyclesBattChanged = $true }
+        if (-not $from) {
+            $from = try { [datetime]::Parse("$($h.LocalStartDate)", [Globalization.CultureInfo]::InvariantCulture) } catch { $null }
+        }
+        [int64]$e = (Get-XmlInt $h.ActiveDcEnergy) + (Get-XmlInt $h.CsDcEnergy)
+        [int64]$f = Get-XmlInt $h.FullChargeCapacity
+        if ($e -gt 0 -and $f -gt 0) { $sumCyc += $e / $f; $sumE += $e }
+    }
+    if ($sumE -gt 0 -and $from) {
+        $cyclesEstimated = $true
+        $cyclesEst  = [int][math]::Floor($sumCyc)      # « au moins » : arrondi par défaut
+        $cyclesFrom = $from
+        $cyclesEnergy = $sumE
+        $cycles = if ($cyclesEst -lt 1) { "< 1 depuis le {0}" -f $from.ToString('dd/MM/yyyy') }   # jamais « ≥ 0 »
+                  else { "≥ {0} depuis le {1}" -f $cyclesEst, $from.ToString('dd/MM/yyyy') }
+    }
+}
 # Santé pack : uniquement si TOUTES les batteries ont des capacités exploitables (sinon total faussé)
 $capsOK    = @($batteries | Where-Object { $null -eq $_.Health }).Count -eq 0
-$health    = if ($capsOK -and $designCap -gt 0) { [math]::Round(($fullCap / $designCap) * 100, 1) } else { $null }
-$noBattery = @(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue).Count -eq 0
+$health    = if ($capsOK -and $refCap -gt 0) { [math]::Min(100.0, [math]::Round(($fullCap / $refCap) * 100, 1)) } else { $null }
+$battWMI   = @(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue)   # une seule requête (avant : 3)
+$noBattery = $battWMI.Count -eq 0
 
-$battWMI   = @(Get-CimInstance -ClassName Win32_Battery)
-$dv0       = if ($battWMI.Count -gt 0) { @($battWMI[0].DesignVoltage)[0] } else { $null }
-$voltageV  = if ($dv0) { [math]::Round($dv0 / 1000, 2) } else { "—" }
+# ── Tension ─────────────────────────────────────────────────
+# Win32_Battery.DesignVoltage était affichée comme « Voltage » : c'est en réalité la tension ACTUELLE (identique à
+# BatteryStatus.Voltage, variable : 12,77 / 12,37 / 12,34 V d'une capture à l'autre sur le HP). La vraie tension NOMINALE
+# n'est donnée que par BatteryStaticData, lisible en administrateur seulement → affichée seulement si elle existe.
+$nomMv = @($wmiStatic | Where-Object { $_.DesignVoltage -gt 0 } | ForEach-Object { [int64]$_.DesignVoltage }) | Select-Object -First 1
+# Repli sans droits admin : Win32_PortableBattery.DesignVoltage = vraie tension NOMINALE (11 550 mV sur le HP le 25/11,
+# fixe, ≠ Win32_Battery.DesignVoltage qui suit la tension actuelle)
+if (-not $nomMv) {
+    $nomMv = @(Get-CimInstance -ClassName Win32_PortableBattery -ErrorAction SilentlyContinue |
+               Where-Object { $_.DesignVoltage -gt 0 } | ForEach-Object { [int64]$_.DesignVoltage }) | Select-Object -First 1
+}
+$script:voltNowMv = @($battWMI | Where-Object { $_.DesignVoltage -gt 0 } | ForEach-Object { [int64]$_.DesignVoltage }) | Select-Object -First 1
+function Format-Volt($mv) {   # toujours 2 décimales (« 12.90 V », pas « 12.9 V » qui sautait d'une largeur à l'autre)
+    if ($mv -gt 0) { ($mv / 1000).ToString('0.00', [Globalization.CultureInfo]::InvariantCulture) + " V" } else { "—" }
+}
 
 # ── Contenu des cartes (adapté au nombre de batteries) ──────
-if ($nbBatt -le 1) {
-    $ficheText = "• Fabricant : $mfg`n• Modèle : $battName`n• Chimie : $chemistry`n• Voltage : $voltageV V"
-    $fmtCap    = { param($v) if ($v -gt 0) { '{0:N0} mWh' -f $v } else { 'non communiquée' } }
-    $capText   = "• Usine : {0}`n• Actuelle : {1}`n• Cycles : {2}" -f (& $fmtCap $designCap), (& $fmtCap $fullCap), $cycles
-} else {
-    $sbF = "• Batteries : $nbBatt   ·   $voltageV V`n"
-    [int]$k = 1
-    foreach ($b in $batteries) {
-        $sbF += "• B$k : $($b.Mfg) · $($b.Chemistry)`n"; $k++
+# Fiche reconstruite à chaque nouvelle tension lue (Update-Charge, toutes les 5 s)
+function Get-FicheText {
+    if ($nbBatt -le 1) {
+        $t = "• Fabricant : $mfg`n• Modèle : $battName`n• Chimie : $chemistry"
+        if ($nomMv) { $t += "`n• Tension nominale : $(Format-Volt $nomMv)" }
+        return $t + "`n• Tension actuelle : $(Format-Volt $script:voltNowMv)"
     }
-    $ficheText = $sbF.TrimEnd("`n")
-
+    $sbF = "• Batteries : $nbBatt   ·   $(Format-Volt $script:voltNowMv)`n"
+    [int]$i = 1
+    foreach ($b in $batteries) { $sbF += "• B$i : $($b.Mfg) · $($b.Chemistry)`n"; $i++ }
+    return $sbF.TrimEnd("`n")
+}
+$ficheText = Get-FicheText
+if ($nbBatt -le 1) {
+    $fmtCap    = { param($v) if ($v -gt 0) { '{0:N0} mWh' -f $v } else { 'non communiquée' } }
+    if ($healthEstimated) {
+        # Capacité d'origine rejetée : on montre ce que dit le firmware ET la référence réellement utilisée
+        # Jamais le chiffre du firmware : c'est une COPIE de la capacité actuelle (HP), l'afficher faisait croire que
+        # l'usine et l'actuelle étaient égales. L'explication détaillée est dans la bulle « i » du bloc Santé.
+        $usine   = if ($designCap -gt 0) { 'inconnue (firmware)' } else { 'non communiquée' }
+        $capText = "• Usine : {0}`n• Référence : {1}`n• Actuelle : {2}`n• Cycles : {3}" -f $usine, (& $fmtCap $refCap), (& $fmtCap $fullCap), $cycles
+    } else {
+        $capText = "• Usine : {0}`n• Actuelle : {1}`n• Cycles : {2}" -f (& $fmtCap $designCap), (& $fmtCap $fullCap), $cycles
+    }
+} else {
     # Valeur manquante → « ? » dans le détail, et total marqué incomplet (jamais une somme partielle muette)
     $fmtDet = { param($v) if ($v -gt 0) { '{0:N0}' -f $v } else { '?' } }
     $fmtTot = { param($sum, $prop)
@@ -236,10 +375,10 @@ $tlDates = ($tlByDate.Keys | Sort-Object | Select-Object -Last 3)
 
 [int]$Y_HEADER   = 0
 [int]$Y_CARDS    = 58
-[int]$Y_HEALTH   = 210
-[int]$Y_CHARGE   = 324
-[int]$Y_TL_TITLE = 432
-[int]$Y_TL_PANEL = 454
+[int]$Y_HEALTH   = 186   # cartes ramenées de 140 à 116 px (2.7.000) : tout ce qui suit remonte de 24
+[int]$Y_CHARGE   = 280   # bloc Santé ramené à 80 px (2.3.001), cartes à 116 px (2.7.000)
+[int]$Y_TL_TITLE = 388
+[int]$Y_TL_PANEL = 410
 
 [int]$ROW_H   = 82
 [int]$BAR_H   = 34
@@ -258,13 +397,91 @@ $tlDates = ($tlByDate.Keys | Sort-Object | Select-Object -Last 3)
 # ============================================================
 # FORMULAIRE
 # ============================================================
+# Chrome de fenêtre repris de TechCheck (Theme\CyberChrome.xaml) : pas de cadre Windows, barre de titre custom
+# #08090F de 34 px (titre cyan Consolas 12 gras, filet bas Border), bouton fermer 46×34 « ✕ » rouge #FF3B3B → survol
+# plein rouge / croix Bg, bordure 1 px Border autour de la fenêtre, aucun radius. Le contenu vit dans $body, sous la barre.
+[int]$TITLE_H = 34
 $form = New-Object System.Windows.Forms.Form
 $form.Text            = "Battery Monitor  ·  $sysModel"
-$form.ClientSize      = New-Object System.Drawing.Size(($W + 20), $FORM_H)
+$form.ClientSize      = New-Object System.Drawing.Size(($W + 22), ($FORM_H + $TITLE_H + 2))
 $form.StartPosition   = "CenterScreen"
-$form.BackColor       = $cBG
-$form.FormBorderStyle = "FixedSingle"
+$form.BackColor       = $cBorder                  # visible sur 1 px autour de la barre et du contenu = bordure
+$form.FormBorderStyle = "None"
 $form.MaximizeBox     = $false
+
+$titleBar = New-Object System.Windows.Forms.Panel
+$titleBar.Location  = New-Object System.Drawing.Point(1, 1)
+$titleBar.Size      = New-Object System.Drawing.Size(($W + 20), $TITLE_H)
+$titleBar.BackColor = [System.Drawing.ColorTranslator]::FromHtml("#08090F")
+$titleBar.Add_Paint({
+    param($s, $e)
+    $e.Graphics.DrawLine($gdi.PenBorder, 0, ($s.Height - 1), $s.Width, ($s.Height - 1))
+    # Zone de texte arrêtée avant les 2 boutons (réduire + fermer = 92 px) : « … » si le nom du PC est trop long
+    $rTitle = New-Object System.Drawing.Rectangle(12, 0, ($s.Width - 92 - 20), ($s.Height - 1))
+    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $form.Text, $gdi.F12B, $rTitle, $cAccent,
+        ([System.Windows.Forms.TextFormatFlags]::VerticalCenter -bor [System.Windows.Forms.TextFormatFlags]::EndEllipsis -bor
+         [System.Windows.Forms.TextFormatFlags]::SingleLine -bor [System.Windows.Forms.TextFormatFlags]::NoPrefix))
+})
+# Déplacement de la fenêtre en tirant la barre (sans P/Invoke : pas de compilation C# au démarrage)
+$script:dragFrom = $null
+$titleBar.Add_MouseDown({ param($s, $e) if ($e.Button -eq 'Left') { $script:dragFrom = $e.Location } })
+$titleBar.Add_MouseMove({
+    param($s, $e)
+    if ($script:dragFrom) {
+        $form.Location = New-Object System.Drawing.Point(($form.Left + $e.X - $script:dragFrom.X), ($form.Top + $e.Y - $script:dragFrom.Y))
+    }
+})
+$titleBar.Add_MouseUp({ $script:dragFrom = $null })
+
+$btnClose = New-Object System.Windows.Forms.Label
+$btnClose.Text      = [string][char]0x2715
+$btnClose.Font      = New-Object System.Drawing.Font("Consolas", 14, [System.Drawing.FontStyle]::Bold)
+$btnClose.ForeColor = $cRed
+$btnClose.BackColor = [System.Drawing.Color]::Transparent
+$btnClose.TextAlign = "MiddleCenter"
+$btnClose.Size      = New-Object System.Drawing.Size(46, ($TITLE_H - 1))
+$btnClose.Location  = New-Object System.Drawing.Point(($titleBar.Width - 46), 0)
+$btnClose.Cursor    = [System.Windows.Forms.Cursors]::Hand
+$btnClose.Add_MouseEnter({ $this.BackColor = $cRed; $this.ForeColor = $cBG })
+$btnClose.Add_MouseLeave({ $this.BackColor = [System.Drawing.Color]::Transparent; $this.ForeColor = $cRed })
+$btnClose.Add_Click({ $form.Close() })
+(New-Object System.Windows.Forms.ToolTip).SetToolTip($btnClose, "Fermer")
+$titleBar.Controls.Add($btnClose)
+
+# Bouton réduire (2.7.000) : perdu avec le cadre TechCheck (sans cadre Windows, ni bouton ni clic dans la barre des tâches
+# ne réduisaient la fenêtre). Même gabarit que la croix, à sa gauche ; « ─ » cyan, survol plein cyan / trait Bg.
+# Un clic sur l'icône de la barre des tâches restaure la fenêtre réduite.
+$btnMin = New-Object System.Windows.Forms.Label
+$btnMin.Text      = ""   # trait dessiné (le « ─ » de Consolas sortait court et trop haut, mesuré à l'écran le 26/11)
+$btnMin.ForeColor = $cAccent
+$btnMin.Add_Paint({
+    param($s, $e)
+    $gdi.BrFill.Color = $s.ForeColor
+    $e.Graphics.FillRectangle($gdi.BrFill, [int](($s.Width - 14) / 2), [int]($s.Height / 2), 14, 2)
+})
+$btnMin.BackColor = [System.Drawing.Color]::Transparent
+$btnMin.TextAlign = "MiddleCenter"
+$btnMin.Size      = New-Object System.Drawing.Size(46, ($TITLE_H - 1))
+$btnMin.Location  = New-Object System.Drawing.Point(($titleBar.Width - 92), 0)
+$btnMin.Cursor    = [System.Windows.Forms.Cursors]::Hand
+$btnMin.Add_MouseEnter({ $this.BackColor = $cAccent; $this.ForeColor = $cBG })
+$btnMin.Add_MouseLeave({ $this.BackColor = [System.Drawing.Color]::Transparent; $this.ForeColor = $cAccent })
+$btnMin.Add_Click({
+    $this.BackColor = [System.Drawing.Color]::Transparent; $this.ForeColor = $cAccent   # pas d'état survol au retour
+    $form.WindowState = [System.Windows.Forms.FormWindowState]::Minimized
+})
+(New-Object System.Windows.Forms.ToolTip).SetToolTip($btnMin, "Réduire")
+$titleBar.Controls.Add($btnMin)
+$form.Controls.Add($titleBar)
+
+# Zone de contenu : mêmes coordonnées qu'avant (0,0 = coin haut-gauche sous la barre de titre)
+$body = New-Object System.Windows.Forms.Panel
+$body.Location  = New-Object System.Drawing.Point(1, ($TITLE_H + 1))
+$body.Size      = New-Object System.Drawing.Size(($W + 20), $FORM_H)
+$body.BackColor = $cBG
+$form.Controls.Add($body)
+$form.KeyPreview = $true
+$form.Add_KeyDown({ param($s, $e) if ($e.KeyCode -eq 'Escape') { $form.Close() } })   # plus de croix système : Échap ferme aussi
 
 # Icône embarquée en base64
 $iconB64 = @"
@@ -308,7 +525,7 @@ $headerPanel.Add_Paint({
     $g.DrawLine($gdi.PenViolet, 0, 55, 600, 55)
     $g.FillRectangle($gdi.BrCyan, 20, 20, 3, 18)
 })
-$form.Controls.Add($headerPanel)
+$body.Controls.Add($headerPanel)
 
 $lblDevice = New-Object System.Windows.Forms.Label
 $lblDevice.Text      = $sysModel.ToUpper()
@@ -329,8 +546,8 @@ $headerPanel.Controls.Add($lblSub)
 # ============================================================
 # CARTE FICHE TECHNIQUE
 # ============================================================
-$cardFiche = Add-GlowPanel 10 $Y_CARDS 278 140 $cAccent2
-$form.Controls.Add($cardFiche)
+$cardFiche = Add-GlowPanel 10 $Y_CARDS 278 116 $cAccent2   # 5 lignes max (≈ 104 px avec le titre)
+$body.Controls.Add($cardFiche)
 
 $lblFicheTitle = New-Object System.Windows.Forms.Label
 $lblFicheTitle.Text      = if ($nbBatt -le 1) { "Fiche Technique" } else { "Fiche Technique · $nbBatt batt." }
@@ -345,14 +562,14 @@ $lblFicheContent.Text      = $ficheText
 $lblFicheContent.Font      = New-Object System.Drawing.Font("Consolas", 9)
 $lblFicheContent.ForeColor = $cText
 $lblFicheContent.Location  = New-Object System.Drawing.Point(12, 34)
-$lblFicheContent.Size      = New-Object System.Drawing.Size(252, 126)
+$lblFicheContent.Size      = New-Object System.Drawing.Size(252, 76)
 $cardFiche.Controls.Add($lblFicheContent)
 
 # ============================================================
 # CARTE CAPACITÉS
 # ============================================================
-$cardCap = Add-GlowPanel 296 $Y_CARDS 294 140 $cAccent
-$form.Controls.Add($cardCap)
+$cardCap = Add-GlowPanel 296 $Y_CARDS 294 116 $cAccent
+$body.Controls.Add($cardCap)
 
 $lblCapTitle = New-Object System.Windows.Forms.Label
 $lblCapTitle.Text      = "Capacités"
@@ -367,7 +584,7 @@ $lblCapContent.Text      = $capText
 $lblCapContent.Font      = New-Object System.Drawing.Font("Consolas", 9)
 $lblCapContent.ForeColor = $cText
 $lblCapContent.Location  = New-Object System.Drawing.Point(12, 34)
-$lblCapContent.Size      = New-Object System.Drawing.Size(268, 90)
+$lblCapContent.Size      = New-Object System.Drawing.Size(268, 76)
 $cardCap.Controls.Add($lblCapContent)
 
 # ============================================================
@@ -375,7 +592,7 @@ $cardCap.Controls.Add($lblCapContent)
 # ============================================================
 $healthPanel = New-Object System.Windows.Forms.Panel
 $healthPanel.Location  = New-Object System.Drawing.Point(10, $Y_HEALTH)
-$healthPanel.Size      = New-Object System.Drawing.Size(580, 100)
+$healthPanel.Size      = New-Object System.Drawing.Size(580, 80)
 $healthPanel.BackColor = $cPanelB
 $healthPanel.Add_Paint({
     param($s, $e)
@@ -394,7 +611,13 @@ $healthPanel.Add_Paint({
         return
     }
 
-    $g.DrawString("$health %", $gdi.F28B, $gdi.BrWhite, [float]14, [float]28)
+    if ($healthEstimated) {
+        # Référence = plus haut relevé connu : la santé réelle est AU PLUS cette valeur (usure au moins 100 − santé)
+        # Valeur seule : l'explication est dans la bulle d'info (icône « i » à droite du titre, survol)
+        $g.DrawString("≤ $health %", $gdi.F22B, $gdi.BrWhite, [float]14, [float]34)
+    } else {
+        $g.DrawString("$health %", $gdi.F28B, $gdi.BrWhite, [float]14, [float]28)
+    }
 
     [int]$bx = 175; [int]$by = 42; [int]$bw = 380; [int]$bh = 18
     [int]$segments = 20
@@ -416,7 +639,134 @@ $healthPanel.Add_Paint({
         $g.FillRectangle($gdi.BrFill, $sx, $by, $segW, $bh)
     }
 })
-$form.Controls.Add($healthPanel)
+$body.Controls.Add($healthPanel)
+
+# ── Bulles d'info (santé estimée, cycles estimés) ───────────
+# Icône carrée « i » (zéro radius) à droite d'un titre, cyan ; survol = inversion comme les boutons HUD, et bulle dessinée
+# aux couleurs Cyber-HUD (fond Panel, bord cyan, Consolas) au lieu de l'infobulle jaune de Windows. Une seule bulle partagée.
+$tipInfo = New-Object System.Windows.Forms.ToolTip
+$tipInfo.OwnerDraw    = $true
+$tipInfo.InitialDelay = 80
+$tipInfo.ReshowDelay  = 80
+$tipInfo.AutoPopDelay = 30000
+$tipInfo.Add_Popup({
+    param($s, $e)
+    $sz = [System.Windows.Forms.TextRenderer]::MeasureText($s.GetToolTip($e.AssociatedControl), $gdi.F9)
+    $e.ToolTipSize = New-Object System.Drawing.Size(($sz.Width + 24), ($sz.Height + 20))
+})
+$tipInfo.Add_Draw({
+    param($s, $e)
+    $gdi.BrFill.Color = $cPanel
+    $e.Graphics.FillRectangle($gdi.BrFill, $e.Bounds)
+    $e.Graphics.DrawRectangle($gdi.PenCyan, 0, 0, ($e.Bounds.Width - 1), ($e.Bounds.Height - 1))
+    $lines = $e.ToolTipText -split "`n"
+    [int]$y = 10
+    foreach ($ln in $lines) {
+        # 1re ligne = titre cyan gras ; lignes chiffrées à retenir (Usure / Santé / Cycles) en ambre ; le reste en texte courant
+        $font = if ($y -eq 10) { $gdi.F10B } else { $gdi.F9 }
+        $clr  = if ($y -eq 10) { $cAccent } elseif ($ln -match '^(Usure|Santé réelle|Cycles :)') { $cAmber } else { $cText }
+        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $ln, $font, (New-Object System.Drawing.Point(12, $y)), $clr)
+        $y += [System.Windows.Forms.TextRenderer]::MeasureText($(if ($ln) { $ln } else { ' ' }), $gdi.F9).Height
+    }
+})
+function Add-InfoIcon($parent, [int]$x, [int]$y, [string]$text) {
+    $l = New-Object System.Windows.Forms.Label
+    $l.Text      = "i"
+    $l.Font      = $gdi.F10B
+    $l.ForeColor = $cAccent
+    $l.BackColor = $cPanelB
+    $l.TextAlign = "MiddleCenter"
+    $l.Size      = New-Object System.Drawing.Size(18, 18)
+    $l.Location  = New-Object System.Drawing.Point($x, $y)
+    $l.Cursor    = [System.Windows.Forms.Cursors]::Help
+    $l.Add_Paint({ param($s, $e) $e.Graphics.DrawRectangle($(if ($s.BackColor -eq $cAccent) { $gdi.PenBorder } else { $gdi.PenCyan }), 0, 0, ($s.Width - 1), ($s.Height - 1)) })
+    $l.Add_MouseEnter({ $this.BackColor = $cAccent; $this.ForeColor = $cBG })
+    $l.Add_MouseLeave({ $this.BackColor = $cPanelB; $this.ForeColor = $cAccent })
+    $parent.Controls.Add($l)
+    $tipInfo.SetToolTip($l, $text)
+    return $l
+}
+
+if ($cyclesEstimated) {
+    $cycTip = @(
+        "CYCLES ESTIMÉS",
+        "",
+        "Le firmware ne communique pas le nombre de cycles.",
+        "Estimation : énergie consommée sur batterie",
+        "÷ capacité pleine (1 cycle = 1 batterie pleine",
+        "consommée, même en plusieurs fois).",
+        "",
+        ("Énergie consommée sur batterie : {0:N0} mWh" -f $cyclesEnergy),
+        $(if ($cyclesEst -lt 1) { "Cycles : moins de 1" } else { "Cycles : au moins {0}" -f $cyclesEst }),
+        "",
+        ("Historique Windows à partir du " + $cyclesFrom.ToString('dd/MM/yyyy') + $(if ($cyclesBattChanged) { " (batterie remplacée)" } else { "" }) + " :"),
+        "les cycles d'avant ne sont pas connus.",
+        "Valeur indicative, pas au cycle près."
+    ) -join "`n"
+    # À droite du titre « Capacités » (Consolas 10 gras ≈ 80 px)
+    $lblCycInfo = Add-InfoIcon $cardCap 100 10 $cycTip
+}
+
+if ($healthEstimated) {
+    $refWhen = if ($healthRefDate) { "plus haut relevé connu, le " + $healthRefDate.ToString('dd/MM/yyyy') } else { "plus haut relevé connu" }
+    $origin  = if ($designCap -gt 0) {
+        @("La capacité d'origine déclarée par le firmware",
+          ("({0:N0} mWh) est égale à la capacité actuelle :" -f $designCap),
+          "elle n'est pas fiable.")
+    } else { @("Le firmware ne communique pas la capacité", "d'origine de la batterie.") }
+    $healthTip = @(
+        "SANTÉ ESTIMÉE",
+        "") + $origin + @(
+        "",
+        ("Référence : {0:N0} mWh" -f $refCap),
+        $refWhen,
+        ("Capacité actuelle : {0:N0} mWh" -f $fullCap),
+        "",
+        "Usure : au moins $([math]::Round(100 - $health, 1)) %",
+        "Santé réelle : au plus $health %"
+    ) -join "`n"
+
+    # À droite du titre « Santé de la batterie » (Consolas 12 gras)
+    $lblInfo = Add-InfoIcon $healthPanel 212 12 $healthTip
+}
+
+# ── Verdict atelier ─────────────────────────────────────────
+# Seuils du brief (21/11) : ≥ 80 % BONNE (vert), 60-79 % USÉE (ambre), < 60 % À REMPLACER (rouge).
+# Santé ESTIMÉE = un MAXIMUM (la santé réelle est au plus cette valeur) : on ne conclut que ce qui est prouvé.
+#   ≤ 59 → À REMPLACER (certain) ; ≤ 79 → USÉE au minimum ; ≥ 80 → À CONFIRMER (une santé ≥ 80 % n'est pas prouvée).
+$verdict = $null
+if ($null -ne $health) {
+    $rules = @("Seuils (capacité actuelle ÷ capacité d'origine) :", "  Bonne : 80 % et plus", "  Usée : 60 à 79 %", "  À remplacer : moins de 60 %", "")
+    if (-not $healthEstimated) {
+        if     ($health -ge 80) { $verdict = @{ T = "BONNE";        C = $cGreen } }
+        elseif ($health -ge 60) { $verdict = @{ T = "USÉE";         C = $cAmber } }
+        else                    { $verdict = @{ T = "À REMPLACER";  C = $cRed } }
+        $vTip = @("VERDICT : $($verdict.T)", "") + $rules + @("Santé réelle : $health %")
+    } else {
+        if     ($health -lt 60) { $verdict = @{ T = "À REMPLACER";  C = $cRed } }
+        elseif ($health -lt 80) { $verdict = @{ T = "USÉE";         C = $cAmber } }
+        else                    { $verdict = @{ T = "À CONFIRMER";  C = $cAccent } }
+        $vTip = @("VERDICT : $($verdict.T)", "") + $rules + @("Santé réelle : au plus $health %")
+        if ($health -ge 80) {
+            $vTip += @("", "La capacité d'origine n'est pas fiable : une santé",
+                       "d'au moins 80 % ne peut pas être confirmée.",
+                       "Tester l'autonomie réelle (décharge complète).")
+        } elseif ($health -ge 60) {
+            $vTip += @("", "Usée au minimum : la santé réelle peut être", "plus basse (capacité d'origine non fiable).")
+        }
+    }
+    $lblVerdict = New-Object System.Windows.Forms.Label
+    $lblVerdict.Text      = "[ $($verdict.T) ]"
+    $lblVerdict.Font      = $gdi.F10B
+    $lblVerdict.ForeColor = $verdict.C
+    $lblVerdict.BackColor = $cPanelB
+    $lblVerdict.TextAlign = "MiddleRight"
+    $lblVerdict.Size      = New-Object System.Drawing.Size(170, 20)
+    $lblVerdict.Location  = New-Object System.Drawing.Point(($healthPanel.Width - 14 - 170), 11)
+    $lblVerdict.Cursor    = [System.Windows.Forms.Cursors]::Help
+    $healthPanel.Controls.Add($lblVerdict)
+    $tipInfo.SetToolTip($lblVerdict, ($vTip -join "`n"))
+}
 
 # ============================================================
 # BLOC CHARGE DYNAMIQUE
@@ -431,7 +781,7 @@ $chargePanel.Add_Paint({
     $g.DrawRectangle($gdi.PenCyan, 0, 0, ($s.Width-1), ($s.Height-1))
     $g.DrawString("CHARGE LEVEL", $gdi.F10B, $gdi.BrCyan, [float]20, [float]10)
 })
-$form.Controls.Add($chargePanel)
+$body.Controls.Add($chargePanel)
 
 $chargeLabel = New-Object System.Windows.Forms.Label
 $chargeLabel.Text      = "···"
@@ -447,6 +797,9 @@ $stateBar.Location  = New-Object System.Drawing.Point(14, 28)
 $stateBar.Size      = New-Object System.Drawing.Size(3, 52)
 $stateBar.BackColor = $cTextDim
 $chargePanel.Controls.Add($stateBar)
+# Au premier plan : ajouté APRÈS $chargeLabel (qu'il chevauche), il était dessous à l'écran et seuls ses 2 px du haut
+# dépassaient (DrawToBitmap, utilisé pour les captures de test, ne respecte pas cet ordre et le montrait entier).
+$stateBar.BringToFront()
 
 # ── Bascule son (bip de fin de charge) ─────────────────────
 # État en mémoire uniquement : rien n'est écrit sur le PC client, retour à ACTIVÉ au prochain lancement.
@@ -468,6 +821,18 @@ Update-SoundLabel
 $chargePanel.Controls.Add($lblSound)
 (New-Object System.Windows.Forms.ToolTip).SetToolTip($lblSound, "Activer / couper le bip de fin de charge")
 
+# ── Puissance / autonomie / temps de charge (2.6.000) ──────
+# Ligne du titre, entre « CHARGE LEVEL » et « [ SON ] » : ▲ puissance de charge + temps jusqu'à la charge complète,
+# ou ▼ puissance de décharge + autonomie restante. Vide quand le firmware ne donne pas la puissance (jamais « 0 W »).
+$lblPower = New-Object System.Windows.Forms.Label
+$lblPower.Font      = $gdi.F9
+$lblPower.ForeColor = $cText
+$lblPower.BackColor = $cPanelB
+$lblPower.Location  = New-Object System.Drawing.Point(135, 8)
+$lblPower.Size      = New-Object System.Drawing.Size(325, 18)   # « ▼ ≈ 9.2 W habituels · autonomie ≈ 5 h 28 » ≈ 300 px
+$lblPower.TextAlign = "MiddleLeft"
+$chargePanel.Controls.Add($lblPower)
+
 # ============================================================
 # TIMER
 # ============================================================
@@ -481,7 +846,11 @@ $script:hasBeeped = $false
 $chargeFonts = @(22, 19, 16, 14 | ForEach-Object { New-Object System.Drawing.Font("Consolas", $_, [System.Drawing.FontStyle]::Bold) })
 [int]$CHARGE_TEXT_MAX_W = 580 - 2 * 24   # marge pour la barre d'état à gauche
 
-function Set-ChargeDisplay([string]$text, [System.Drawing.Color]$color) {
+function Set-ChargeDisplay([string]$text, [System.Drawing.Color]$color, [string]$tip = "") {
+    # Bulle Cyber-HUD sur le texte d'état quand il demande une explication (vide = pas de bulle)
+    if ($tip -ne $script:chargeTip) { $tipInfo.SetToolTip($chargeLabel, $tip); $script:chargeTip = $tip }
+    $chargeLabel.Cursor = if ($tip) { [System.Windows.Forms.Cursors]::Help } else { [System.Windows.Forms.Cursors]::Default }
+    if (-not $text -or $text -notmatch '^\d') { $lblPower.Text = "" }   # AUCUNE BATTERIE / INDISPONIBLE : pas de puissance
     $font = $chargeFonts[-1]
     foreach ($f in $chargeFonts) {
         if ([System.Windows.Forms.TextRenderer]::MeasureText($text, $f).Width -le $CHARGE_TEXT_MAX_W) { $font = $f; break }
@@ -497,14 +866,66 @@ function Set-ChargeDisplay([string]$text, [System.Drawing.Color]$color) {
 # (chaque requête WMI bloque l'interface ; le rafraîchissement faisait 3 requêtes / 5 s ≈ 175 ms).
 $script:fcCache = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryFullChargedCapacity -ErrorAction SilentlyContinue)
 
+# Lecture isolée dans une fonction : les tests la remplacent pour simuler des états impossibles à provoquer sur le PC
+# de dev (sur batterie, décharge sur secteur, limite de charge).
+function Get-BatteryStatusReadings {
+    @(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue |
+      Where-Object { $_.Active -ne $false })
+}
+# Puissance en mW, ou $null si inconnue. Windows renvoie -2147483648 (0x80000000) pour « inconnu » (mesuré sur le HP :
+# DischargeRate = -2147483648 sur secteur) ; on écarte aussi 0x7FFFFFFF et tout négatif.
+function Get-ValidRate($v) { if ($null -ne $v -and [int64]$v -ge 0 -and [int64]$v -lt 2147483647) { [int64]$v } else { $null } }
+function Format-Duration([double]$h) {
+    if ($h -le 0 -or $h -gt 24) { return $null }
+    $m = [int][math]::Round($h * 60); return "{0} h {1:00}" -f [math]::Floor($m / 60), ($m % 60)
+}
+$script:rateHist = [System.Collections.Generic.List[double]]::new()   # 3 dernières puissances (+ charge / − décharge)
+$script:stepLog  = [System.Collections.Generic.List[object]]::new()   # paliers de la jauge { T ; R } pour mesurer la puissance
+
+# Consommation habituelle sur batterie (repli quand le firmware ne donne pas la puissance) : sessions ACTIVES sur batterie
+# du rapport (RecentUsage, Ac = 0) → Σ énergie consommée / Σ durée. Duration en unités de 100 ns. Exigé : ≥ 30 min cumulées.
+# Mesuré sur le HP le 25/11 : 204 755 mWh sur 22,25 h → 9,2 W.
+$script:typicalMw = 0; $script:typicalInfo = ""
+if ($reportXml) {
+    $ruBat = @($reportXml.BatteryReport.RecentUsage.UsageEntry | Where-Object { $_ -and "$($_.Ac)" -eq '0' -and "$($_.EntryType)" -eq 'Active' })
+    [double]$eSum = 0; [double]$hSum = 0
+    foreach ($u in $ruBat) {
+        [int64]$d = 0; [int64]$e = 0
+        if ([int64]::TryParse("$($u.Duration)", [ref]$d) -and [int64]::TryParse("$($u.Discharge)", [ref]$e) -and $d -gt 0 -and $e -gt 0) {
+            $eSum += $e; $hSum += $d / 36e9
+        }
+    }
+    if ($hSum -ge 0.5) {
+        $script:typicalMw = $eSum / $hSum
+        $script:typicalInfo = "{0:N0} mWh sur {1:N1} h de batterie" -f $eSum, $hSum
+    }
+}
+$script:acDischargeHits = 0                                           # lectures consécutives « secteur + décharge »
+
 function Update-Charge {
     # Source principale : root\wmi\BatteryStatus (distingue secteur / charge réelle)
-    $st  = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue |
-             Where-Object { $_.Active -ne $false })
-    # Win32_Battery seulement en repli (pas de BatteryStatus exploitable)
-    $wmi = if ($st.Count -eq 0 -or @($st | Where-Object { $_.RemainingCapacity -gt 0 }).Count -eq 0) {
-        @(Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue)
-    } else { @() }
+    $st  = @(Get-BatteryStatusReadings)
+    # Charge pondérée par capacité (mWh restants / mWh pleins) sur les MÊMES batteries (appariées par
+    # InstanceName) : une batterie inactive ne doit pas gonfler le dénominateur. Repli : moyenne Win32.
+    $ids     = @($st | ForEach-Object { $_.InstanceName })
+    $remSum  = [double](($st | Measure-Object -Property RemainingCapacity -Sum).Sum)
+    $fullSum = [double]((@($script:fcCache | Where-Object { $ids -contains $_.InstanceName }) |
+                         Measure-Object -Property FullChargedCapacity -Sum).Sum)
+    # Win32_Battery en repli dès que le calcul pondéré est impossible : pas de BatteryStatus, pas de capacité restante,
+    # OU capacité pleine absente / non appariée (2.4.001 — avant, ce dernier cas affichait « NIVEAU DE CHARGE
+    # INDISPONIBLE » alors que Win32_Battery.EstimatedChargeRemaining donnait le pourcentage).
+    # @( if … ) et non « if … { @(…) } » : l'affectation depuis un if DÉROULE un tableau à 1 élément → $wmi devenait la
+    # batterie elle-même, dont .Count vaut $null (objet CIM) → « $wmi.Count -gt 0 » faux → repli JAMAIS utilisé sur un
+    # PC mono-batterie (mesuré le 25/11, défaut présent depuis l'origine du repli).
+    $wmi = @(if (-not ($remSum -gt 0 -and $fullSum -gt 0)) {
+        Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue
+    })
+
+    # Tension EN DIRECT (BatteryStatus.Voltage, sinon Win32_Battery.DesignVoltage qui, malgré son nom, est la tension
+    # actuelle : mesuré identique à BatteryStatus.Voltage au mV près, et variable, le 25/11 sur le HP)
+    $mv = @($st | Where-Object { $_.Voltage -gt 0 } | ForEach-Object { [int64]$_.Voltage }) | Select-Object -First 1
+    if (-not $mv) { $mv = @($wmi | Where-Object { $_.DesignVoltage -gt 0 } | ForEach-Object { [int64]$_.DesignVoltage }) | Select-Object -First 1 }
+    if ($mv -and $mv -ne $script:voltNowMv) { $script:voltNowMv = $mv; $lblFicheContent.Text = Get-FicheText }
 
     if ($st.Count -eq 0 -and $wmi.Count -eq 0) {
         Set-ChargeDisplay "AUCUNE BATTERIE DÉTECTÉE" $cTextMid
@@ -513,14 +934,8 @@ function Update-Charge {
     $nb     = [math]::Max($st.Count, $wmi.Count)
     $suffix = if ($nb -gt 1) { "  ·  $nb batt." } else { "" }
 
-    # Charge pondérée par capacité (mWh restants / mWh pleins) sur les MÊMES batteries (appariées par
-    # InstanceName) : une batterie inactive ne doit pas gonfler le dénominateur. Repli : moyenne Win32.
-    $ids     = @($st | ForEach-Object { $_.InstanceName })
-    $remSum  = [double](($st | Measure-Object -Property RemainingCapacity -Sum).Sum)
-    $fullSum = [double]((@($script:fcCache | Where-Object { $ids -contains $_.InstanceName }) |
-                         Measure-Object -Property FullChargedCapacity -Sum).Sum)
     if ($remSum -gt 0 -and $fullSum -gt 0) {
-        $charge = [int][math]::Min(100, [math]::Round($remSum / $fullSum * 100))
+        $charge = [int][math]::Min(100.0, [math]::Round($remSum / $fullSum * 100))
     } elseif ($wmi.Count -gt 0) {
         $charge = [int][math]::Round((@($wmi | ForEach-Object { [int]$_.EstimatedChargeRemaining }) |
                                       Measure-Object -Average).Average)
@@ -530,18 +945,93 @@ function Update-Charge {
     }
 
     # Secteur et charge réelle : deux informations distinctes
+    $chgRate = $null; $disRate = $null; $isDischarging = $false
     if ($st.Count -gt 0) {
         $onAC       = @($st | Where-Object { $_.PowerOnline }).Count -gt 0
-        $isCharging = @($st | Where-Object { $_.Charging -or $_.ChargeRate -gt 0 }).Count -gt 0
+        $isCharging = @($st | Where-Object { $_.Charging -or (Get-ValidRate $_.ChargeRate) -gt 0 }).Count -gt 0
+        # Puissances (somme des batteries) : $null si AUCUNE batterie ne la donne
+        $cr = @($st | ForEach-Object { Get-ValidRate $_.ChargeRate }    | Where-Object { $null -ne $_ })
+        $dr = @($st | ForEach-Object { Get-ValidRate $_.DischargeRate } | Where-Object { $null -ne $_ })
+        if ($cr.Count -gt 0) { $chgRate = ($cr | Measure-Object -Sum).Sum }
+        if ($dr.Count -gt 0) { $disRate = ($dr | Measure-Object -Sum).Sum }
+        $isDischarging = (@($st | Where-Object { $_.Discharging }).Count -gt 0) -or ($disRate -ge 1000)
+        # Fin de charge : beaucoup de firmwares laissent « Charging » vrai avec 0 W une fois pleins (mesuré sur le HP à
+        # 99 % : Charging = vrai, ChargeRate = 0) → l'app restait sur « 99 % EN CHARGE » sans jamais biper.
+        if ($isCharging -and $charge -ge $FULL_THRESHOLD -and $chgRate -eq 0) { $isCharging = $false }
     } else {
-        # Repli Win32_Battery : 2 = secteur (charge NON garantie), 3 = pleine, 6-9 = en charge
+        # Repli Win32_Battery : 2 = secteur (charge NON garantie), 3 = pleine, 6-9 = en charge, 1 = décharge
         $codes      = @($wmi | ForEach-Object { [int]$_.BatteryStatus })
         $isCharging = @($codes | Where-Object { $_ -ge 6 -and $_ -le 9 }).Count -gt 0
         $onAC       = $isCharging -or @($codes | Where-Object { $_ -eq 2 -or $_ -eq 3 }).Count -gt 0
     }
 
+    # Lissage sur les 3 dernières mesures ; remis à zéro quand on branche / débranche (sinon mélange charge et décharge)
+    if ($script:lastOnAC -ne $onAC) { $script:rateHist.Clear(); $script:stepLog.Clear(); $script:acDischargeHits = 0; $script:lastOnAC = $onAC }
+    $signed = if ($isCharging -and $chgRate -gt 0) { [double]$chgRate } elseif (-not $isCharging -and $disRate -gt 0) { -[double]$disRate } else { $null }
+    if ($null -ne $signed) { $script:rateHist.Add($signed); while ($script:rateHist.Count -gt 3) { $script:rateHist.RemoveAt(0) } }
+    else { $script:rateHist.Clear() }
+    $avg = if ($script:rateHist.Count -gt 0) { ($script:rateHist | Measure-Object -Average).Average } else { $null }
+    $src = if ($null -ne $avg) { 'firmware' } else { $null }
+
+    # Repli 1 — puissance MESURÉE par l'app : variation de la capacité restante dans le temps. Sur le HP, le firmware ne
+    # donne aucune puissance (ChargeRate = 0, DischargeRate = « inconnu », sur secteur comme sur batterie : mesuré le 25/11)
+    # et la jauge avance par paliers d'≈ 1 % (514 mWh) : on attend 2 paliers (≥ 2 min) pour ne pas mesurer du bruit.
+    if ($remSum -gt 0 -and ($script:stepLog.Count -eq 0 -or $script:stepLog[-1].R -ne $remSum)) {
+        $script:stepLog.Add([pscustomobject]@{ T = [datetime]::Now; R = $remSum })
+        while ($script:stepLog.Count -gt 12) { $script:stepLog.RemoveAt(0) }
+    }
+    if ($null -eq $avg -and $script:stepLog.Count -ge 3) {
+        # 1re entrée = 1re lecture (pas un changement) : on mesure du 1er au dernier CHANGEMENT
+        $a = $script:stepLog[1]; $z = $script:stepLog[-1]
+        $hrs = ($z.T - $a.T).TotalHours
+        if ($hrs -ge (2 / 60)) {
+            $p = ($z.R - $a.R) / $hrs   # mW, + charge / − décharge
+            if (($isCharging -and $p -gt 0) -or (-not $isCharging -and $p -lt 0)) { $avg = $p; $src = 'mesure' }
+        }
+    }
+    # Repli 2 — sur batterie, avant toute mesure : consommation HABITUELLE tirée du rapport (sessions sur batterie récentes)
+    if ($null -eq $avg -and -not $onAC -and -not $isCharging -and $script:typicalMw -gt 0) { $avg = -$script:typicalMw; $src = 'habituel' }
+
+    $pTxt = ""
+    $approx = if ($src -eq 'firmware') { "" } else { "≈ " }
+    if ($null -ne $avg -and $avg -gt 0 -and $isCharging) {
+        $w = ($avg / 1000).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)
+        $left = Format-Duration (($fullSum - $remSum) / $avg)
+        $pTxt = "$([char]0x25B2) $approx$w W" + $(if ($fullSum -gt 0 -and $left) { "  ·  pleine dans ≈ $left" } else { "" })
+    } elseif ($null -ne $avg -and $avg -lt 0) {
+        $w = ((-$avg) / 1000).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)
+        $left = Format-Duration ($remSum / (-$avg))
+        $tag  = if ($src -eq 'habituel') { " habituels" } else { "" }
+        $pTxt = "$([char]0x25BC) $approx$w W$tag" + $(if ($remSum -gt 0 -and $left -and -not $onAC) { "  ·  autonomie ≈ $left" } else { "" })
+    }
+    if ($pTxt -ne $lblPower.Text) {
+        $lblPower.Text = $pTxt
+        $tipP = switch ($src) {
+            'firmware' { "PUISSANCE`n`nDonnée par la batterie (firmware), moyenne des 3 dernières lectures (15 s)." }
+            'mesure'   { "PUISSANCE MESURÉE`n`nLe firmware ne donne pas la puissance : elle est calculée à partir`nde la baisse (ou de la hausse) de la charge restante,`nentre deux paliers de la jauge. Valeur approchée." }
+            'habituel' { "CONSOMMATION HABITUELLE`n`nLe firmware ne donne pas la puissance. En attendant une mesure`n(2 à 5 min sur batterie), l'autonomie est calculée avec la`nconsommation moyenne de ce PC sur batterie, tirée du rapport`nWindows ($script:typicalInfo).`n`nElle dépend de l'usage : valeur indicative." }
+            default    { "" }
+        }
+        $tipInfo.SetToolTip($lblPower, $tipP)
+        $lblPower.Cursor = if ($tipP) { [System.Windows.Forms.Cursors]::Help } else { [System.Windows.Forms.Cursors]::Default }
+    }
+
+    # Secteur + décharge 3 lectures de suite (≈ 15 s) : chargeur sous-dimensionné / défaillant, câble USB-C trop faible.
+    # 3 lectures : une batterie pleine peut se décharger brièvement sur secteur avant de reprendre la charge.
+    if ($onAC -and $isDischarging -and -not $isCharging) { $script:acDischargeHits++ } else { $script:acDischargeHits = 0 }
+
     if ($isCharging) {
         Set-ChargeDisplay "$charge %   EN CHARGE$suffix" $cAccent
+        $script:hasBeeped = $false
+    } elseif ($script:acDischargeHits -ge 3) {
+        Set-ChargeDisplay "$charge %   SE DÉCHARGE SUR SECTEUR$suffix" $cRed (@(
+            "SE DÉCHARGE SUR SECTEUR", "",
+            "Le chargeur est branché mais la batterie se vide :",
+            "il ne fournit pas assez de puissance pour le PC.", "",
+            "À vérifier :",
+            "  - chargeur d'origine (puissance en W suffisante)",
+            "  - câble USB-C compatible charge rapide (PD)",
+            "  - connecteur de charge du PC") -join "`n")
         $script:hasBeeped = $false
     } elseif ($onAC -and $charge -ge $FULL_THRESHOLD) {
         Set-ChargeDisplay "$charge %   CHARGÉE · SECTEUR$suffix" $cGreen
@@ -550,10 +1040,27 @@ function Update-Charge {
             if ($script:soundOn) { [System.Media.SystemSounds]::Exclamation.Play() }
             $script:hasBeeped = $true
         }
+    } elseif ($onAC -and (($charge -ge 55 -and $charge -le 61) -or ($charge -ge 77 -and $charge -le 81))) {
+        # Branché, ne charge pas, et charge dans la zone d'un mode « conservation » constructeur (≈ 60 % ou 80 %) :
+        # cas le plus fréquent et sans gravité → ambre, au lieu du rouge alarmiste d'avant (brief 21/11, point 12).
+        Set-ChargeDisplay "$charge %   BRANCHÉ · LIMITE DE CHARGE ?$suffix" $cAmber (@(
+            "LIMITE DE CHARGE PROBABLE", "",
+            "Branché, la batterie ne charge pas et reste vers",
+            "60 % ou 80 % : c'est en général un mode de",
+            "préservation du constructeur (ex. HP Battery Care,",
+            "Lenovo Conservation, Asus Battery Health Charging).", "",
+            "Sans gravité. Si aucun mode n'est activé : vérifier",
+            "le chargeur et la batterie.") -join "`n")
+        $script:hasBeeped = $false
     } elseif ($onAC) {
-        # Branché mais ne charge pas : seuil constructeur (mode conservation 60/80 %),
-        # chargeur insuffisant, ou batterie / circuit de charge défaillant.
-        Set-ChargeDisplay "$charge %   BRANCHÉ · NE CHARGE PAS$suffix" $cRed
+        # Branché mais ne charge pas, hors zone 60 / 80 % : chargeur insuffisant, ou batterie / circuit de charge défaillant.
+        Set-ChargeDisplay "$charge %   BRANCHÉ · NE CHARGE PAS$suffix" $cRed (@(
+            "BRANCHÉ · NE CHARGE PAS", "",
+            "Le chargeur est branché, la batterie ne se vide pas",
+            "mais ne charge pas non plus.", "",
+            "Causes possibles : chargeur trop faible, limite de",
+            "charge du constructeur réglée sur une autre valeur,",
+            "batterie ou circuit de charge défaillant.") -join "`n")
         $script:hasBeeped = $false
     } else {
         Set-ChargeDisplay "$charge %   SUR BATTERIE$suffix" $cAmber
@@ -577,10 +1084,10 @@ $tlTitle.ForeColor = $cAccent2
 $tlTitle.Location  = New-Object System.Drawing.Point(14, $Y_TL_TITLE)
 $tlTitle.AutoSize  = $true
 $tlTitle.Cursor    = [System.Windows.Forms.Cursors]::Hand
-$tlTitle.Add_Click({ $script:tlExpanded = -not $script:tlExpanded; Update-Layout })
+$tlTitle.Add_Click({ $script:tlExpanded = -not $script:tlExpanded; if ($script:tlExpanded) { $script:wearExpanded = $false }; Update-Layout })   # accordéon avec la courbe d'usure
 $tlTitle.Add_MouseEnter({ $this.ForeColor = $cAccent })
 $tlTitle.Add_MouseLeave({ $this.ForeColor = $cAccent2 })
-$form.Controls.Add($tlTitle)
+$body.Controls.Add($tlTitle)
 
 $tlPanel = New-Object System.Windows.Forms.Panel
 $tlPanel.Location  = New-Object System.Drawing.Point(10, $Y_TL_PANEL)
@@ -699,7 +1206,138 @@ $tlPanel.Add_MouseMove({
     }
     if (-not $found) { $tlTooltip.SetToolTip($tlPanel, "") }
 })
-$form.Controls.Add($tlPanel)
+$body.Controls.Add($tlPanel)
+
+# ============================================================
+# COURBE D'USURE  (2.7.000 — brief du 21/11, point 5)
+# ============================================================
+# Capacité à pleine charge de chaque relevé de l'historique du rapport, en % de la RÉFÉRENCE de la santé ($refCap :
+# capacité d'origine si fiable, sinon plus haut relevé connu). Repères 80 % / 60 % = seuils du verdict. Chute brutale =
+# ≥ 10 points perdus en ≤ 31 jours entre deux relevés consécutifs. BatteryChanged = batterie remplacée → la courbe repart.
+# Sur le HP (25/11) : 81 relevés, 58 965 → 47 434 (avril 2026) puis ≈ 51 500 mWh (jauge recalibrée).
+$wearPts = [System.Collections.Generic.List[object]]::new()
+foreach ($h in $histEntries) {
+    # Noms propres à ce bloc : $d / $e / $f sont déjà typés [int64] plus haut (une contrainte de type reste sur la variable)
+    [int64]$wCap = Get-XmlInt $h.FullChargeCapacity
+    $wDate = try { [datetime]::Parse("$($h.LocalStartDate)", [Globalization.CultureInfo]::InvariantCulture) } catch { $null }
+    if ($wCap -gt 0 -and $wDate) {
+        $wearPts.Add([pscustomobject]@{ D = $wDate; C = $wCap; Pct = 0.0; Changed = ("$($h.BatteryChanged)".Trim() -notin @('', '0')); Drop = $false })
+    }
+}
+$wearRef = if ($refCap -gt 0) { [double]$refCap } elseif ($wearPts.Count -gt 0) { [double](($wearPts | Measure-Object C -Maximum).Maximum) } else { 0 }
+$wearDrops = [System.Collections.Generic.List[object]]::new()
+if ($wearRef -gt 0) {
+    foreach ($p in $wearPts) { $p.Pct = [math]::Round($p.C / $wearRef * 100, 1) }
+    # Chute CONFIRMÉE : les 2 relevés suivants restent aussi ≥ 7 points sous le relevé d'avant la chute. Sans cette
+    # condition, le bruit de jauge passait pour de l'usure (HP : 100 → 89 % le 05/03/2024, puis 93 et 98 % juste après).
+    for ([int]$i = 1; $i -lt $wearPts.Count; $i++) {
+        $a = $wearPts[$i - 1]; $b = $wearPts[$i]
+        if (-not $b.Changed -and ($a.Pct - $b.Pct) -ge 10 -and ($b.D - $a.D).TotalDays -le 31) {
+            $next = @($wearPts | Select-Object -Skip ($i + 1) -First 2)
+            $kept = ($next.Count -eq 0) -or (@($next | Where-Object { ($a.Pct - $_.Pct) -lt 7 -or $_.Changed }).Count -eq 0)
+            if ($kept) { $b.Drop = $true; $wearDrops.Add([pscustomobject]@{ From = $a; To = $b }) }
+        }
+    }
+}
+$wearOK = ($wearPts.Count -ge 2 -and $wearRef -gt 0)
+[int]$WEAR_H = 214
+
+$wearTitle = New-Object System.Windows.Forms.Label
+$wearTitle.Font      = New-Object System.Drawing.Font("Consolas", 9, [System.Drawing.FontStyle]::Bold)
+$wearTitle.ForeColor = $cAccent2
+$wearTitle.AutoSize  = $true
+$wearTitle.Cursor    = [System.Windows.Forms.Cursors]::Hand
+$wearTitle.Visible   = $wearOK
+# Accordéon avec la frise : les deux dépliées feraient > 1 100 px de haut (hors écran avec une mise à l'échelle de 150 %)
+$wearTitle.Add_Click({ $script:wearExpanded = -not $script:wearExpanded; if ($script:wearExpanded) { $script:tlExpanded = $false }; Update-Layout })
+$wearTitle.Add_MouseEnter({ $this.ForeColor = $cAccent })
+$wearTitle.Add_MouseLeave({ $this.ForeColor = $cAccent2 })
+$body.Controls.Add($wearTitle)
+
+$wearPanel = New-Object System.Windows.Forms.Panel
+$wearPanel.Size      = New-Object System.Drawing.Size(580, $WEAR_H)
+$wearPanel.BackColor = $cPanelB
+$script:wearHits = [System.Collections.Generic.List[object]]::new()
+$wearPanel.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.DrawRectangle($gdi.PenBorder, 0, 0, ($s.Width - 1), ($s.Height - 1))
+    [int]$L = 52; [int]$R = 562; [int]$T = 14; [int]$B = 156
+    # Échelle verticale : de 100 % (ou plus haut) jusqu'au plus bas relevé, arrondie à 10, jamais au-dessus de 60 %
+    $minP = ($wearPts | Measure-Object Pct -Minimum).Minimum; $maxP = ($wearPts | Measure-Object Pct -Maximum).Maximum
+    [double]$yLo = [math]::Min(60, [math]::Floor(($minP - 5) / 10) * 10); [double]$yHi = [math]::Max(100, [math]::Ceiling($maxP / 10) * 10)
+    $t0 = $wearPts[0].D; $t1 = $wearPts[-1].D; [double]$span = [math]::Max(1, ($t1 - $t0).TotalSeconds)
+    $toX = { param($d) $L + ($R - $L) * (($d - $t0).TotalSeconds / $span) }
+    $toY = { param($pct) $B - ($B - $T) * (($pct - $yLo) / ($yHi - $yLo)) }
+    # Grille tous les 10 %, libellés à gauche
+    for ($v = $yLo; $v -le $yHi; $v += 10) {
+        [float]$y = & $toY $v
+        $g.DrawLine($gdi.PenMark, $L, $y, $R, $y)
+        [System.Windows.Forms.TextRenderer]::DrawText($g, "$v %", $gdi.F9, (New-Object System.Drawing.Rectangle(0, ([int]$y - 8), ($L - 6), 16)), $cTextMid,
+            ([System.Windows.Forms.TextFormatFlags]::Right -bor [System.Windows.Forms.TextFormatFlags]::VerticalCenter))
+    }
+    # Repères du verdict : 80 % ambre, 60 % rouge (pointillés)
+    foreach ($th in @(@{ V = 80; C = $cAmber }, @{ V = 60; C = $cRed })) {
+        if ($th.V -ge $yLo -and $th.V -le $yHi) {
+            $pen = New-Object System.Drawing.Pen($th.C, 1); $pen.DashStyle = [System.Drawing.Drawing2D.DashStyle]::Dash
+            [float]$y = & $toY $th.V; $g.DrawLine($pen, $L, $y, $R, $y); $pen.Dispose()
+        }
+    }
+    # Dates : début, MILIEU DE LA PÉRIODE (pas le relevé du milieu : les relevés sont plus serrés en fin d'historique), fin
+    $ticks = @(@{ D = $t0; P = 'L' }, @{ D = $t0.AddSeconds($span / 2); P = 'C' }, @{ D = $t1; P = 'R' })
+    foreach ($tk in $ticks) {
+        [int]$x = & $toX $tk.D
+        $flags = switch ($tk.P) { 'L' { [System.Windows.Forms.TextFormatFlags]::Left } 'R' { [System.Windows.Forms.TextFormatFlags]::Right } default { [System.Windows.Forms.TextFormatFlags]::HorizontalCenter } }
+        $rx    = switch ($tk.P) { 'L' { $x } 'R' { $x - 90 } default { $x - 45 } }
+        $g.DrawLine($gdi.PenMark, $x, $B, $x, ($B + 3))
+        [System.Windows.Forms.TextRenderer]::DrawText($g, $tk.D.ToString('dd/MM/yyyy'), $gdi.F9, (New-Object System.Drawing.Rectangle($rx, ($B + 4), 90, 16)), $cTextMid, $flags)
+    }
+    # Courbe (interrompue au remplacement de batterie) + points ; chutes brutales en rouge
+    $script:wearHits.Clear()
+    $prev = $null
+    foreach ($p in $wearPts) {
+        [float]$x = & $toX $p.D; [float]$y = & $toY $p.Pct
+        if ($p.Changed) {
+            $g.DrawLine($gdi.PenViolet, $x, $T, $x, $B)
+            [System.Windows.Forms.TextRenderer]::DrawText($g, "batterie remplacée", $gdi.F9, (New-Object System.Drawing.Point(([int]$x + 3), $T)), $cAccent2)
+            $prev = $null
+        }
+        if ($prev) {
+            $penL = if ($p.Drop) { New-Object System.Drawing.Pen($cRed, 2) } else { $gdi.PenCyan }
+            $g.DrawLine($penL, $prev.X, $prev.Y, $x, $y); if ($p.Drop) { $penL.Dispose() }
+        }
+        $gdi.BrFill.Color = if ($p.Drop) { $cRed } else { $cAccent }
+        $g.FillRectangle($gdi.BrFill, ($x - 1.5), ($y - 1.5), 3, 3)
+        $script:wearHits.Add([pscustomobject]@{ X = $x; P = $p })
+        $prev = [pscustomobject]@{ X = $x; Y = $y }
+    }
+    # Résumé sous le graphique
+    $first = $wearPts[0]; $last = $wearPts[-1]
+    $refTxt = if ($healthEstimated) { "réf. {0:N0} mWh (plus haut relevé)" -f $wearRef } else { "réf. {0:N0} mWh (capacité d'origine)" -f $wearRef }
+    $sum = "{0} · {1:N0} relevés · {2} % → {3} %" -f $refTxt, $wearPts.Count, $first.Pct.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture), $last.Pct.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)
+    [System.Windows.Forms.TextRenderer]::DrawText($g, $sum, $gdi.F9, (New-Object System.Drawing.Point(12, ($B + 24))), $cText)
+    $dropTxt = if ($wearDrops.Count -gt 0) {
+        $dd = $wearDrops[-1]
+        $what = if ($wearDrops.Count -eq 1) { "Chute brutale" } else { "$($wearDrops.Count) chutes brutales, dernière" }
+        "$([char]0x25BC) {0} : {1} → {2} (-{3} pts)" -f $what, $dd.From.D.ToString('dd/MM/yyyy'), $dd.To.D.ToString('dd/MM/yyyy'),
+            ($dd.From.Pct - $dd.To.Pct).ToString('0', [Globalization.CultureInfo]::InvariantCulture)
+    } else { "Aucune chute brutale (≥ 10 points perdus en moins d'un mois)" }
+    [System.Windows.Forms.TextRenderer]::DrawText($g, $dropTxt, $gdi.F9, (New-Object System.Drawing.Point(12, ($B + 40))), $(if ($wearDrops.Count -gt 0) { $cRed } else { $cTextMid }))
+})
+# Survol : relevé le plus proche en X → bulle Cyber-HUD
+$wearPanel.Add_MouseMove({
+    param($s, $e)
+    $best = $null; [double]$bd = 1e9
+    foreach ($hz in $script:wearHits) { $dx = [math]::Abs($hz.X - $e.X); if ($dx -lt $bd) { $bd = $dx; $best = $hz } }
+    $tip = if ($best -and $bd -le 8 -and $e.Y -le 160) {
+        $p = $best.P
+        "RELEVÉ DU $($p.D.ToString('dd/MM/yyyy'))`n`n" + ("Capacité à pleine charge : {0:N0} mWh`nSoit {1} % de la référence" -f $p.C, $p.Pct.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)) +
+            $(if ($p.Drop) { "`n`nChute brutale depuis le relevé précédent" } else { "" })
+    } else { "" }
+    if ($tip -ne $script:wearTip) { $tipInfo.SetToolTip($wearPanel, $tip); $script:wearTip = $tip }
+})
+$body.Controls.Add($wearPanel)
 
 # ============================================================
 # SÉPARATEUR
@@ -707,7 +1345,7 @@ $form.Controls.Add($tlPanel)
 $sepPanel = New-Object System.Windows.Forms.Panel
 $sepPanel.Size      = New-Object System.Drawing.Size(580, 1)
 $sepPanel.BackColor = $cBorder
-$form.Controls.Add($sepPanel)
+$body.Controls.Add($sepPanel)
 
 # ============================================================
 # BOUTONS  (btn-hud : transparent, bordure colorée, hover = inversion)
@@ -778,10 +1416,10 @@ $btn4.Add_Click({
     }
 })
 
-$form.Controls.Add($btn1)
-$form.Controls.Add($btn2)
-$form.Controls.Add($btn3)
-$form.Controls.Add($btn4)
+$body.Controls.Add($btn1)
+$body.Controls.Add($btn2)
+$body.Controls.Add($btn3)
+$body.Controls.Add($btn4)
 
 # ============================================================
 # SIGNATURE
@@ -791,18 +1429,31 @@ $sig.Text      = [char]0x00A9 + " ofbridge_lab"
 $sig.Font      = New-Object System.Drawing.Font("Consolas", 7, [System.Drawing.FontStyle]::Italic)
 $sig.ForeColor = $cTextMid
 $sig.AutoSize  = $true
-$form.Controls.Add($sig)
+$body.Controls.Add($sig)
 
 # ============================================================
 # LAYOUT DYNAMIQUE  (timeline pliable + placement bas de fenêtre)
 # ============================================================
-$script:tlExpanded = $false   # repliée par défaut ; clic sur le titre pour déplier
+$script:tlExpanded   = $false   # repliée par défaut ; clic sur le titre pour déplier
+$script:wearExpanded = $false   # courbe d'usure repliée par défaut (2.7.000)
 function Update-Layout {
     $tlPanel.Visible = $script:tlExpanded
     $chev = if ($script:tlExpanded) { [char]0x25BC } else { [char]0x25BA }
     $tlTitle.Text = "$chev USAGE TIMELINE  ·  3 DERNIERS JOURS"
 
     [int]$below = if ($script:tlExpanded) { $Y_TL_PANEL + $panelH } else { $Y_TL_TITLE + 22 }
+    # Courbe d'usure sous la frise (titre seul si repliée ; absente sans historique exploitable)
+    if ($wearOK) {
+        $chevW = if ($script:wearExpanded) { [char]0x25BC } else { [char]0x25BA }
+        $wearTitle.Text = "$chevW COURBE D'USURE  ·  {0} RELEVÉS DEPUIS LE {1}" -f $wearPts.Count, $wearPts[0].D.ToString('dd/MM/yyyy')
+        $wearTitle.Location = New-Object System.Drawing.Point(14, ($below + 2))
+        [int]$below = $below + 24
+        $wearPanel.Visible = $script:wearExpanded
+        if ($script:wearExpanded) {
+            $wearPanel.Location = New-Object System.Drawing.Point(10, $below)
+            [int]$below = $below + $WEAR_H
+        }
+    } else { $wearPanel.Visible = $false }
     [int]$sepY  = $below + 8
     [int]$r1    = $sepY + 10
     [int]$r2    = $r1 + 40
@@ -814,7 +1465,8 @@ function Update-Layout {
     $btn3.Location = New-Object System.Drawing.Point(10,  $r2)
     $btn4.Location = New-Object System.Drawing.Point(305, $r2)
     $sig.Location  = New-Object System.Drawing.Point(450, $sigY)
-    $form.ClientSize = New-Object System.Drawing.Size(($W + 20), ($sigY + 22))
+    $body.Size       = New-Object System.Drawing.Size(($W + 20), ($sigY + 22))
+    $form.ClientSize = New-Object System.Drawing.Size(($W + 22), ($TITLE_H + $sigY + 22 + 2))   # + bordure 1 px de chaque côté
 }
 Update-Layout
 
@@ -822,6 +1474,16 @@ Update-Layout
 # CLOSE
 # ============================================================
 $form.Add_FormClosing({ $timer.Stop() })
+# Premier plan au lancement. La fenêtre n'apparaît qu'après ≈ 4 s (rapports powercfg) et l'exe PS2EXE crée d'abord sa
+# propre fenêtre cachée : Windows refusait alors le premier plan à la vraie fenêtre, qui s'ouvrait DERRIÈRE les autres
+# (mesuré le 24/11 : ni active, 5 fenêtres devant) → l'utilisateur croyait que le programme ne s'était pas lancé.
+# Passage bref en « toujours au-dessus » (non soumis au verrou de premier plan) puis activation, et retour à la normale.
+$form.Add_Shown({
+    $form.TopMost = $true
+    $form.Activate()
+    $form.BringToFront()
+    $form.TopMost = $false
+})
 $form.ShowDialog() | Out-Null
 
 # Libération explicite des ressources (fenêtre + objets GDI partagés)
