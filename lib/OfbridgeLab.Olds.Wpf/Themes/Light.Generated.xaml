@@ -1,0 +1,164 @@
+<!-- Généré par wpf\tools\Synchroniser-OLDS.ps1 depuis OLDS 1.3 — NE PAS ÉDITER. dark.json sha256 e3889a568af21e4cb53f60dde4e6809004e9260b21f682fb34d26aa8fb3df41e, light.json sha256 0e6c0df5ee109c084f90e3e7644fd1ef9d854e6f072ccb9824b6ce838bcba44a -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=mscorlib">
+  <Color x:Key="color.semantic.color.accent.normal">#FF1F5FD1</Color>
+  <SolidColorBrush x:Key="semantic.color.accent.normal" Color="#FF1F5FD1" />
+  <Color x:Key="color.semantic.color.accent.stripe">#FF1F5FD1</Color>
+  <SolidColorBrush x:Key="semantic.color.accent.stripe" Color="#FF1F5FD1" />
+  <Color x:Key="color.semantic.color.accent.violet">#FF2A1F66</Color>
+  <SolidColorBrush x:Key="semantic.color.accent.violet" Color="#FF2A1F66" />
+  <Color x:Key="color.semantic.color.action.danger.border">#FF8E0F24</Color>
+  <SolidColorBrush x:Key="semantic.color.action.danger.border" Color="#FF8E0F24" />
+  <Color x:Key="color.semantic.color.action.danger.foreground">#FFFFFFFF</Color>
+  <SolidColorBrush x:Key="semantic.color.action.danger.foreground" Color="#FFFFFFFF" />
+  <Color x:Key="color.semantic.color.action.danger.hover">#FFA8132C</Color>
+  <SolidColorBrush x:Key="semantic.color.action.danger.hover" Color="#FFA8132C" />
+  <Color x:Key="color.semantic.color.action.danger.normal">#FF8E0F24</Color>
+  <SolidColorBrush x:Key="semantic.color.action.danger.normal" Color="#FF8E0F24" />
+  <Color x:Key="color.semantic.color.action.danger.pressed">#FF6E0B1B</Color>
+  <SolidColorBrush x:Key="semantic.color.action.danger.pressed" Color="#FF6E0B1B" />
+  <Color x:Key="color.semantic.color.action.icon.border">#FF5E7488</Color>
+  <SolidColorBrush x:Key="semantic.color.action.icon.border" Color="#FF5E7488" />
+  <Color x:Key="color.semantic.color.action.icon.foreground">#FF1F5FD1</Color>
+  <SolidColorBrush x:Key="semantic.color.action.icon.foreground" Color="#FF1F5FD1" />
+  <Color x:Key="color.semantic.color.action.icon.hover">#FFEEF2F7</Color>
+  <SolidColorBrush x:Key="semantic.color.action.icon.hover" Color="#FFEEF2F7" />
+  <Color x:Key="color.semantic.color.action.icon.normal">#FFFFFFFF</Color>
+  <SolidColorBrush x:Key="semantic.color.action.icon.normal" Color="#FFFFFFFF" />
+  <Color x:Key="color.semantic.color.action.icon.pressed">#FFE1E8F2</Color>
+  <SolidColorBrush x:Key="semantic.color.action.icon.pressed" Color="#FFE1E8F2" />
+  <Color x:Key="color.semantic.color.action.primary.border">#FF1F5FD1</Color>
+  <SolidColorBrush x:Key="semantic.color.action.primary.border" Color="#FF1F5FD1" />
+  <Color x:Key="color.semantic.color.action.primary.foreground">#FFFFFFFF</Color>
+  <SolidColorBrush x:Key="semantic.color.action.primary.foreground" Color="#FFFFFFFF" />
+  <Color x:Key="color.semantic.color.action.primary.hover">#FF174FB5</Color>
+  <SolidColorBrush x:Key="semantic.color.action.primary.hover" Color="#FF174FB5" />
+  <Color x:Key="color.semantic.color.action.primary.normal">#FF1F5FD1</Color>
+  <SolidColorBrush x:Key="semantic.color.action.primary.normal" Color="#FF1F5FD1" />
+  <Color x:Key="color.semantic.color.action.primary.pressed">#FF103C8C</Color>
+  <SolidColorBrush x:Key="semantic.color.action.primary.pressed" Color="#FF103C8C" />
+  <Color x:Key="color.semantic.color.action.secondary.border">#FF1F5FD1</Color>
+  <SolidColorBrush x:Key="semantic.color.action.secondary.border" Color="#FF1F5FD1" />
+  <Color x:Key="color.semantic.color.action.secondary.foreground">#FF0B0C14</Color>
+  <SolidColorBrush x:Key="semantic.color.action.secondary.foreground" Color="#FF0B0C14" />
+  <Color x:Key="color.semantic.color.action.secondary.hover">#FFC9DAF5</Color>
+  <SolidColorBrush x:Key="semantic.color.action.secondary.hover" Color="#FFC9DAF5" />
+  <Color x:Key="color.semantic.color.action.secondary.normal">#FFD9E6FA</Color>
+  <SolidColorBrush x:Key="semantic.color.action.secondary.normal" Color="#FFD9E6FA" />
+  <Color x:Key="color.semantic.color.action.secondary.pressed">#FFB5CBEF</Color>
+  <SolidColorBrush x:Key="semantic.color.action.secondary.pressed" Color="#FFB5CBEF" />
+  <Color x:Key="color.semantic.color.action.tertiary.border">#FF2A1F66</Color>
+  <SolidColorBrush x:Key="semantic.color.action.tertiary.border" Color="#FF2A1F66" />
+  <Color x:Key="color.semantic.color.action.tertiary.foreground">#FFFFFFFF</Color>
+  <SolidColorBrush x:Key="semantic.color.action.tertiary.foreground" Color="#FFFFFFFF" />
+  <Color x:Key="color.semantic.color.action.tertiary.hover">#FF3A2C8A</Color>
+  <SolidColorBrush x:Key="semantic.color.action.tertiary.hover" Color="#FF3A2C8A" />
+  <Color x:Key="color.semantic.color.action.tertiary.normal">#FF2A1F66</Color>
+  <SolidColorBrush x:Key="semantic.color.action.tertiary.normal" Color="#FF2A1F66" />
+  <Color x:Key="color.semantic.color.action.tertiary.pressed">#FF1B1440</Color>
+  <SolidColorBrush x:Key="semantic.color.action.tertiary.pressed" Color="#FF1B1440" />
+  <Color x:Key="color.semantic.color.border.decorative">#FFC5D0DC</Color>
+  <SolidColorBrush x:Key="semantic.color.border.decorative" Color="#FFC5D0DC" />
+  <Color x:Key="color.semantic.color.border.disabled">#FFC5D0DC</Color>
+  <SolidColorBrush x:Key="semantic.color.border.disabled" Color="#FFC5D0DC" />
+  <Color x:Key="color.semantic.color.border.interactive">#FF5E7488</Color>
+  <SolidColorBrush x:Key="semantic.color.border.interactive" Color="#FF5E7488" />
+  <Color x:Key="color.semantic.color.chart.primary">#FF1F5FD1</Color>
+  <SolidColorBrush x:Key="semantic.color.chart.primary" Color="#FF1F5FD1" />
+  <Color x:Key="color.semantic.color.chart.secondary">#FF5E7488</Color>
+  <SolidColorBrush x:Key="semantic.color.chart.secondary" Color="#FF5E7488" />
+  <Color x:Key="color.semantic.color.chart.track">#FFD9E6FA</Color>
+  <SolidColorBrush x:Key="semantic.color.chart.track" Color="#FFD9E6FA" />
+  <Color x:Key="color.semantic.color.focus.ring">#FF1F5FD1</Color>
+  <SolidColorBrush x:Key="semantic.color.focus.ring" Color="#FF1F5FD1" />
+  <Color x:Key="color.semantic.color.icon.duotoneFill">#FFD9E6FA</Color>
+  <SolidColorBrush x:Key="semantic.color.icon.duotoneFill" Color="#FFD9E6FA" />
+  <Color x:Key="color.semantic.color.icon.functional">#FF0B0C14</Color>
+  <SolidColorBrush x:Key="semantic.color.icon.functional" Color="#FF0B0C14" />
+  <Color x:Key="color.semantic.color.icon.onPrimary">#FFFFFFFF</Color>
+  <SolidColorBrush x:Key="semantic.color.icon.onPrimary" Color="#FFFFFFFF" />
+  <Color x:Key="color.semantic.color.icon.primary">#FF1F5FD1</Color>
+  <SolidColorBrush x:Key="semantic.color.icon.primary" Color="#FF1F5FD1" />
+  <Color x:Key="color.semantic.color.icon.secondary">#FF46586A</Color>
+  <SolidColorBrush x:Key="semantic.color.icon.secondary" Color="#FF46586A" />
+  <Color x:Key="color.semantic.color.overlay.scrim">#FFEEF2F7</Color>
+  <SolidColorBrush x:Key="semantic.color.overlay.scrim" Color="#FFEEF2F7" />
+  <Color x:Key="color.semantic.color.status.error.background">#FFFBE6EA</Color>
+  <SolidColorBrush x:Key="semantic.color.status.error.background" Color="#FFFBE6EA" />
+  <Color x:Key="color.semantic.color.status.error.foreground">#FF8E0F24</Color>
+  <SolidColorBrush x:Key="semantic.color.status.error.foreground" Color="#FF8E0F24" />
+  <Color x:Key="color.semantic.color.status.error.solid">#FF8E0F24</Color>
+  <SolidColorBrush x:Key="semantic.color.status.error.solid" Color="#FF8E0F24" />
+  <Color x:Key="color.semantic.color.status.error.solidForeground">#FFFFFFFF</Color>
+  <SolidColorBrush x:Key="semantic.color.status.error.solidForeground" Color="#FFFFFFFF" />
+  <Color x:Key="color.semantic.color.status.info.background">#FFE3EDFC</Color>
+  <SolidColorBrush x:Key="semantic.color.status.info.background" Color="#FFE3EDFC" />
+  <Color x:Key="color.semantic.color.status.info.foreground">#FF174FB5</Color>
+  <SolidColorBrush x:Key="semantic.color.status.info.foreground" Color="#FF174FB5" />
+  <Color x:Key="color.semantic.color.status.info.solid">#FF174FB5</Color>
+  <SolidColorBrush x:Key="semantic.color.status.info.solid" Color="#FF174FB5" />
+  <Color x:Key="color.semantic.color.status.info.solidForeground">#FFFFFFFF</Color>
+  <SolidColorBrush x:Key="semantic.color.status.info.solidForeground" Color="#FFFFFFFF" />
+  <Color x:Key="color.semantic.color.status.neutral.background">#FFE6EAF0</Color>
+  <SolidColorBrush x:Key="semantic.color.status.neutral.background" Color="#FFE6EAF0" />
+  <Color x:Key="color.semantic.color.status.neutral.foreground">#FF46586A</Color>
+  <SolidColorBrush x:Key="semantic.color.status.neutral.foreground" Color="#FF46586A" />
+  <Color x:Key="color.semantic.color.status.neutral.solid">#FF46586A</Color>
+  <SolidColorBrush x:Key="semantic.color.status.neutral.solid" Color="#FF46586A" />
+  <Color x:Key="color.semantic.color.status.neutral.solidForeground">#FFFFFFFF</Color>
+  <SolidColorBrush x:Key="semantic.color.status.neutral.solidForeground" Color="#FFFFFFFF" />
+  <Color x:Key="color.semantic.color.status.success.background">#FFE3F4EF</Color>
+  <SolidColorBrush x:Key="semantic.color.status.success.background" Color="#FFE3F4EF" />
+  <Color x:Key="color.semantic.color.status.success.foreground">#FF0A7058</Color>
+  <SolidColorBrush x:Key="semantic.color.status.success.foreground" Color="#FF0A7058" />
+  <Color x:Key="color.semantic.color.status.success.solid">#FF0A7058</Color>
+  <SolidColorBrush x:Key="semantic.color.status.success.solid" Color="#FF0A7058" />
+  <Color x:Key="color.semantic.color.status.success.solidForeground">#FFFFFFFF</Color>
+  <SolidColorBrush x:Key="semantic.color.status.success.solidForeground" Color="#FFFFFFFF" />
+  <Color x:Key="color.semantic.color.status.warning.background">#FFFFF4D1</Color>
+  <SolidColorBrush x:Key="semantic.color.status.warning.background" Color="#FFFFF4D1" />
+  <Color x:Key="color.semantic.color.status.warning.foreground">#FF6B4A00</Color>
+  <SolidColorBrush x:Key="semantic.color.status.warning.foreground" Color="#FF6B4A00" />
+  <Color x:Key="color.semantic.color.status.warning.solid">#FFFFC933</Color>
+  <SolidColorBrush x:Key="semantic.color.status.warning.solid" Color="#FFFFC933" />
+  <Color x:Key="color.semantic.color.status.warning.solidForeground">#FF0B0C14</Color>
+  <SolidColorBrush x:Key="semantic.color.status.warning.solidForeground" Color="#FF0B0C14" />
+  <Color x:Key="color.semantic.color.surface.background">#FFEEF2F7</Color>
+  <SolidColorBrush x:Key="semantic.color.surface.background" Color="#FFEEF2F7" />
+  <Color x:Key="color.semantic.color.surface.card">#FFFFFFFF</Color>
+  <SolidColorBrush x:Key="semantic.color.surface.card" Color="#FFFFFFFF" />
+  <Color x:Key="color.semantic.color.surface.disabled">#FFE6EAF0</Color>
+  <SolidColorBrush x:Key="semantic.color.surface.disabled" Color="#FFE6EAF0" />
+  <Color x:Key="color.semantic.color.surface.hover">#FFE4EAF2</Color>
+  <SolidColorBrush x:Key="semantic.color.surface.hover" Color="#FFE4EAF2" />
+  <Color x:Key="color.semantic.color.surface.panel">#FFF6F8FB</Color>
+  <SolidColorBrush x:Key="semantic.color.surface.panel" Color="#FFF6F8FB" />
+  <Color x:Key="color.semantic.color.surface.selected">#FFD9E6FA</Color>
+  <SolidColorBrush x:Key="semantic.color.surface.selected" Color="#FFD9E6FA" />
+  <Color x:Key="color.semantic.color.text.disabled">#FF46586A</Color>
+  <SolidColorBrush x:Key="semantic.color.text.disabled" Color="#FF46586A" />
+  <Color x:Key="color.semantic.color.text.link">#FF1F5FD1</Color>
+  <SolidColorBrush x:Key="semantic.color.text.link" Color="#FF1F5FD1" />
+  <Color x:Key="color.semantic.color.text.onPrimary">#FFFFFFFF</Color>
+  <SolidColorBrush x:Key="semantic.color.text.onPrimary" Color="#FFFFFFFF" />
+  <Color x:Key="color.semantic.color.text.onSecondary">#FF0B0C14</Color>
+  <SolidColorBrush x:Key="semantic.color.text.onSecondary" Color="#FF0B0C14" />
+  <Color x:Key="color.semantic.color.text.primary">#FF0B0C14</Color>
+  <SolidColorBrush x:Key="semantic.color.text.primary" Color="#FF0B0C14" />
+  <Color x:Key="color.semantic.color.text.secondary">#FF46586A</Color>
+  <SolidColorBrush x:Key="semantic.color.text.secondary" Color="#FF46586A" />
+  <Color x:Key="color.semantic.color.titleBar.background">#FF2A1F66</Color>
+  <SolidColorBrush x:Key="semantic.color.titleBar.background" Color="#FF2A1F66" />
+  <Color x:Key="color.semantic.color.titleBar.closeHover">#FFB42332</Color>
+  <SolidColorBrush x:Key="semantic.color.titleBar.closeHover" Color="#FFB42332" />
+  <Color x:Key="color.semantic.color.titleBar.closePressed">#FF861F30</Color>
+  <SolidColorBrush x:Key="semantic.color.titleBar.closePressed" Color="#FF861F30" />
+  <Color x:Key="color.semantic.color.titleBar.foreground">#FFFFFFFF</Color>
+  <SolidColorBrush x:Key="semantic.color.titleBar.foreground" Color="#FFFFFFFF" />
+  <Color x:Key="color.semantic.color.titleBar.hover">#FF2F2480</Color>
+  <SolidColorBrush x:Key="semantic.color.titleBar.hover" Color="#FF2F2480" />
+  <Color x:Key="color.semantic.color.titleBar.pressed">#FF3B2FA0</Color>
+  <SolidColorBrush x:Key="semantic.color.titleBar.pressed" Color="#FF3B2FA0" />
+  <Color x:Key="color.semantic.color.titleBar.signature">#FFC9C2FF</Color>
+  <SolidColorBrush x:Key="semantic.color.titleBar.signature" Color="#FFC9C2FF" />
+  <sys:String x:Key="theme.name">Light</sys:String>
+</ResourceDictionary>

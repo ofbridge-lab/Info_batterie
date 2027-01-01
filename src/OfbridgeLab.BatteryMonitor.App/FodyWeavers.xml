@@ -1,0 +1,4 @@
+<Weavers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="FodyWeavers.xsd">
+  <!-- Exe unique : le moteur et la bibliothèque OLDS sont embarqués dans BatteryMonitor.exe (décision d'Ofbridge Lab, 06/12/2026). -->
+  <Costura />
+</Weavers>

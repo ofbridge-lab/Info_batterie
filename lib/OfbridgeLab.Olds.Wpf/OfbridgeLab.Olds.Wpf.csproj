@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Bibliothèque WPF commune OLDS 1.3 (composants, styles, thèmes, polices, icônes).
+    Reprise de Battery Monitor .NET 3.0.001 (composants de référence, docs\COMPOSANTS_WPF_1.3.md), sans dépendance à un moteur.
+    Les Themes\*.Generated.xaml et Fonts\ sont produits par wpf\tools\Synchroniser-OLDS.ps1 : ne jamais les éditer à la main.
+    Utilisée par : WinMedic .NET (0.1.0). Battery Monitor .NET garde encore sa copie locale (migration non faite).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <UseWPF>true</UseWPF>
+    <OutputType>Library</OutputType>
+    <AssemblyName>OfbridgeLab.Olds.Wpf</AssemblyName>
+    <RootNamespace>OfbridgeLab.Olds.Wpf</RootNamespace>
+    <Deterministic>true</Deterministic>
+    <Version>1.3.1</Version>
+    <AssemblyVersion>1.3.1.0</AssemblyVersion>
+    <FileVersion>1.3.1.0</FileVersion>
+    <Company>Ofbridge Lab</Company>
+    <Product>Ofbridge Lab Design System (OLDS) — WPF</Product>
+    <Copyright>Ofbridge Lab</Copyright>
+    <NeutralLanguage>fr-FR</NeutralLanguage>
+    <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Fonts\*.ttf" />
+    <Resource Include="Themes\OLDS_VERSION.txt" />
+    <!-- Licences des polices et icônes : copiées à côté de l'exe de chaque outil -->
+    <None Include="..\licenses\*.txt" Link="licenses\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

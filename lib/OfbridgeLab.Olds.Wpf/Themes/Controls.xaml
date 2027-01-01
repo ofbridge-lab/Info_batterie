@@ -1,0 +1,658 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="clr-namespace:OfbridgeLab.Olds.Wpf.Controls">
+    <!--
+      Styles OLDS 1.3.1 communs. Uniquement des références aux jetons générés (DynamicResource pour suivre le thème).
+      Base : Battery Monitor .NET 3.0.001 (Themes\Controls.xaml). Ajouts WinMedic .NET 0.1.0 : Button.Danger, Button.Action,
+      Toggle.Accordion, CheckBox, TextBox, Text.Mono, IconLabel.
+    -->
+
+    <!-- ── Texte ─────────────────────────────────────────────────────────────── -->
+    <Style x:Key="Text.Body" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.body.size}" />
+        <Setter Property="FontWeight" Value="{DynamicResource semantic.typography.body.weight}" />
+        <Setter Property="LineHeight" Value="{DynamicResource semantic.typography.body.lineHeight}" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.primary}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="Text.Secondary" TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.description.size}" />
+        <Setter Property="LineHeight" Value="{DynamicResource semantic.typography.description.lineHeight}" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.secondary}" />
+    </Style>
+    <Style x:Key="Text.Caption" TargetType="TextBlock" BasedOn="{StaticResource Text.Secondary}">
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.caption.size}" />
+        <Setter Property="FontWeight" Value="{DynamicResource semantic.typography.caption.weight}" />
+        <Setter Property="LineHeight" Value="{DynamicResource semantic.typography.caption.lineHeight}" />
+    </Style>
+    <Style x:Key="Text.Label" TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+        <Setter Property="FontWeight" Value="{DynamicResource semantic.typography.label.weight}" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.secondary}" />
+    </Style>
+    <Style x:Key="Text.H2" TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.h2.size}" />
+        <Setter Property="FontWeight" Value="{DynamicResource semantic.typography.h2.weight}" />
+        <Setter Property="LineHeight" Value="{DynamicResource semantic.typography.h2.lineHeight}" />
+    </Style>
+    <Style x:Key="Text.H3" TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.h3.size}" />
+        <Setter Property="FontWeight" Value="{DynamicResource semantic.typography.h3.weight}" />
+        <Setter Property="LineHeight" Value="{DynamicResource semantic.typography.h3.lineHeight}" />
+    </Style>
+    <Style x:Key="Text.H4" TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.h4.size}" />
+        <Setter Property="FontWeight" Value="{DynamicResource semantic.typography.h4.weight}" />
+        <Setter Property="LineHeight" Value="{DynamicResource semantic.typography.h4.lineHeight}" />
+    </Style>
+    <Style x:Key="Text.Metric" TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.metric.size}" />
+        <Setter Property="FontWeight" Value="{DynamicResource semantic.typography.metric.weight}" />
+        <Setter Property="LineHeight" Value="{DynamicResource semantic.typography.metric.lineHeight}" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+    </Style>
+
+    <!-- Icône Phosphor : Path rempli, taille indicateur par défaut -->
+    <Style x:Key="Icon" TargetType="Path">
+        <Setter Property="Width" Value="{DynamicResource semantic.icon.size.indicator}" />
+        <Setter Property="Height" Value="{DynamicResource semantic.icon.size.indicator}" />
+        <Setter Property="Stretch" Value="Uniform" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" />
+    </Style>
+
+    <!-- ── Carte : biseau 12 px, liseré d'accent 3 px ─────────────────────────── -->
+    <Style x:Key="Card" TargetType="c:BevelBorder">
+        <Setter Property="Background" Value="{DynamicResource semantic.color.surface.card}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.border.decorative}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource semantic.stroke.decorative}" />
+        <Setter Property="Bevel" Value="{DynamicResource semantic.shape.bevel.card}" />
+        <Setter Property="StripeBrush" Value="{DynamicResource semantic.color.accent.stripe}" />
+        <Setter Property="StripeWidth" Value="{DynamicResource semantic.shape.accentStripe}" />
+        <Setter Property="Padding" Value="{DynamicResource density.cardPadding}" />
+    </Style>
+
+    <!-- Bouton avec icône : Tag = géométrie Phosphor, Content = libellé -->
+    <DataTemplate x:Key="IconLabel">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+            <Path Data="{Binding Tag, RelativeSource={RelativeSource AncestorType=ButtonBase}}" Width="20" Height="20" Stretch="Uniform"
+                  Margin="0,0,8,0" VerticalAlignment="Center"
+                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ButtonBase}}" />
+            <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- ── Boutons : biseau, focus visible (anneau accent), survol / appui distincts ── -->
+    <Style x:Key="Button.Base" TargetType="ButtonBase">
+        <Setter Property="FontFamily" Value="{DynamicResource font.body}" />
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.button.size}" />
+        <Setter Property="FontWeight" Value="{DynamicResource semantic.typography.button.weight}" />
+        <Setter Property="MinHeight" Value="{DynamicResource density.controlHeight}" />
+        <Setter Property="Padding" Value="{DynamicResource density.buttonPadding}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <!-- Boutons : deux biseaux opposés (haut droite + bas gauche), décision du 01/12/2026 -->
+                <ControlTemplate TargetType="ButtonBase">
+                    <c:BevelBorder x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                   BorderThickness="1" Bevel="{DynamicResource component.button.bevel}" Padding="{TemplateBinding Padding}"
+                                   Corners="TopRight,BottomLeft">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="False" />
+                    </c:BevelBorder>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource semantic.color.focus.ring}" />
+                            <Setter TargetName="bd" Property="BorderThickness" Value="{DynamicResource semantic.stroke.focus}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Button.Primary" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Background" Value="{DynamicResource semantic.color.action.primary.normal}" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.action.primary.foreground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.action.primary.border}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.action.primary.hover}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.action.primary.pressed}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource semantic.color.surface.disabled}" />
+                <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.disabled}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.border.disabled}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Button.Secondary" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Background" Value="{DynamicResource semantic.color.action.secondary.normal}" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.action.secondary.foreground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.action.secondary.border}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.action.secondary.hover}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.action.secondary.pressed}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource semantic.color.surface.disabled}" />
+                <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.disabled}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.border.disabled}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Button.Tertiary" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Background" Value="{DynamicResource semantic.color.action.tertiary.normal}" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.action.tertiary.foreground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.action.tertiary.border}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.action.tertiary.hover}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.action.tertiary.pressed}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource semantic.color.surface.disabled}" />
+                <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.disabled}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.border.disabled}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Danger : rouge d'état, réservé aux actions irréversibles ou à l'arrêt d'une opération -->
+    <Style x:Key="Button.Danger" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Background" Value="{DynamicResource semantic.color.action.danger.normal}" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.action.danger.foreground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.action.danger.border}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.action.danger.hover}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.action.danger.pressed}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource semantic.color.surface.disabled}" />
+                <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.disabled}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.border.disabled}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Bouton icône sans cadre (« i », son) : seule l'icône est visible ; fond au survol, anneau au focus clavier -->
+    <Style x:Key="Button.Icon" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.action.icon.foreground}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.action.icon.hover}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.action.icon.pressed}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource semantic.color.text.disabled}" /></Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Bouton « i » : explication détaillée -->
+    <Style x:Key="Button.Info" TargetType="Button" BasedOn="{StaticResource Button.Icon}">
+        <Setter Property="AutomationProperties.Name" Value="Informations détaillées" />
+        <Setter Property="ToolTip" Value="Afficher les informations détaillées" />
+        <!-- ContentTemplate (et non Content) : un élément posé par un Setter serait partagé par un seul bouton -->
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <Path Data="{DynamicResource icon.Info}" Width="20" Height="20" Stretch="Uniform"
+                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+      Bouton d'action d'outil (WinMedic) : icône à gauche, titre, sous-titre technique (commande) en légende.
+      Tag = géométrie, Content = objet { Title, Subtitle } (ou chaîne : titre seul).
+    -->
+    <DataTemplate x:Key="ActionContent">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Data="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Width="22" Height="22" Stretch="Uniform"
+                  Margin="0,0,12,0" VerticalAlignment="Center"
+                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Subtitle}" FontFamily="{DynamicResource font.mono}" FontSize="{DynamicResource semantic.typography.caption.size}"
+                           FontWeight="{DynamicResource semantic.font.weight.regular}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Grid>
+    </DataTemplate>
+    <Style x:Key="Button.Action" TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="ContentTemplate" Value="{StaticResource ActionContent}" />
+    </Style>
+    <!-- Même bouton pour une action irréversible : rouge d'état -->
+    <Style x:Key="Button.ActionDanger" TargetType="Button" BasedOn="{StaticResource Button.Danger}">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="ContentTemplate" Value="{StaticResource ActionContent}" />
+    </Style>
+
+    <!--
+      Accordéon : bouton tertiaire (surface violette) icône + titre + chevron qui pivote quand la section est ouverte.
+      Tag = géométrie de l'icône, Content = titre.
+    -->
+    <Style x:Key="Toggle.Accordion" TargetType="ToggleButton" BasedOn="{StaticResource Button.Tertiary}">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Path Data="{Binding Tag, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Width="20" Height="20" Stretch="Uniform"
+                              Margin="0,0,8,0" VerticalAlignment="Center"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
+                        <TextBlock Grid.Column="1" Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Path x:Name="chevron" Grid.Column="2" Data="{DynamicResource icon.CaretDown}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
+                    </Grid>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Value="True">
+                            <Setter TargetName="chevron" Property="Data" Value="{DynamicResource icon.CaretUp}" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Onglet : secondaire au repos, primaire quand il est actif (icône + titre). Tag = géométrie, Content = titre. -->
+    <Style x:Key="Toggle.Tab" TargetType="ToggleButton" BasedOn="{StaticResource Button.Secondary}">
+        <Setter Property="ContentTemplate" Value="{StaticResource IconLabel}" />
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="{DynamicResource semantic.color.action.primary.normal}" />
+                <Setter Property="Foreground" Value="{DynamicResource semantic.color.action.primary.foreground}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.action.primary.border}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Boutons de la barre de titre : surface violette, sans biseau -->
+    <Style x:Key="Button.Chrome" TargetType="Button">
+        <Setter Property="Width" Value="46" />
+        <Setter Property="Height" Value="48" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.titleBar.foreground}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource semantic.color.titleBar.signature}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="bd" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.titleBar.hover}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.titleBar.pressed}" /></Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Button.ChromeClose" TargetType="Button" BasedOn="{StaticResource Button.Chrome}">
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.titleBar.closeHover}" /></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource semantic.color.titleBar.closePressed}" /></Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- ── Puce d'état : icône + mot ; l'icône porte la couleur, le mot reste en texte courant (1.3.1) ── -->
+    <Style TargetType="c:StatusChip">
+        <Setter Property="FontFamily" Value="{DynamicResource font.body}" />
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.label.size}" />
+        <Setter Property="FontWeight" Value="{DynamicResource semantic.font.weight.semibold}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.primary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.status.neutral.foreground}" />
+        <Setter Property="Tag" Value="{DynamicResource icon.Info}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Padding" Value="6,4,8,4" />
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+        <Setter Property="ToolTipService.InitialShowDelay" Value="300" />
+        <Setter Property="ToolTipService.ShowDuration" Value="30000" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="c:StatusChip">
+                    <c:BevelBorder x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1"
+                                   Bevel="{DynamicResource semantic.shape.bevel.small}" Padding="{TemplateBinding Padding}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path x:Name="icon" Data="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}}" Fill="{TemplateBinding BorderBrush}"
+                                  Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Center" />
+                            <TextBlock Text="{TemplateBinding Text}" Foreground="{TemplateBinding Foreground}" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </c:BevelBorder>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Icon" Value="{x:Null}">
+                            <Setter TargetName="icon" Property="Data" Value="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsMouseOver" Value="True" />
+                                <Condition Property="IsEnabled" Value="True" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource semantic.color.action.icon.hover}" />
+                        </MultiTrigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource semantic.color.focus.ring}" />
+                            <Setter TargetName="bd" Property="BorderThickness" Value="{DynamicResource semantic.stroke.focus}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Severity" Value="{x:Static c:Severity.Success}">
+                <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.status.success.foreground}" />
+                <Setter Property="Tag" Value="{DynamicResource icon.CheckCircle}" />
+            </Trigger>
+            <Trigger Property="Severity" Value="{x:Static c:Severity.Warning}">
+                <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.status.warning.foreground}" />
+                <Setter Property="Tag" Value="{DynamicResource icon.Warning}" />
+            </Trigger>
+            <Trigger Property="Severity" Value="{x:Static c:Severity.Error}">
+                <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.status.error.foreground}" />
+                <Setter Property="Tag" Value="{DynamicResource icon.XCircle}" />
+            </Trigger>
+            <Trigger Property="Severity" Value="{x:Static c:Severity.Info}">
+                <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.status.info.foreground}" />
+                <Setter Property="Tag" Value="{DynamicResource icon.Info}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="True">
+                <Setter Property="Cursor" Value="Hand" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- ── Champs ──────────────────────────────────────────────────────────────── -->
+    <Style TargetType="CheckBox">
+        <Setter Property="FontFamily" Value="{DynamicResource font.body}" />
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.body.size}" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.primary}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <Grid Background="Transparent">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <c:BevelBorder x:Name="box" Width="22" Height="22" VerticalAlignment="Top" Margin="0,1,0,0"
+                                       Background="{DynamicResource semantic.color.surface.panel}" BorderBrush="{DynamicResource semantic.color.border.interactive}"
+                                       BorderThickness="1" Bevel="{DynamicResource semantic.shape.bevel.small}">
+                            <Path x:Name="mark" Data="M3,8 L7,12 L15,3" Width="18" Height="16" Stretch="None" StrokeThickness="2.5" Visibility="Collapsed"
+                                  Stroke="{DynamicResource semantic.color.action.primary.foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </c:BevelBorder>
+                        <ContentPresenter Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="False">
+                            <ContentPresenter.Resources>
+                                <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="mark" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="box" Property="Background" Value="{DynamicResource semantic.color.action.primary.normal}" />
+                            <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource semantic.color.action.primary.border}" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource semantic.color.text.link}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource semantic.color.focus.ring}" />
+                            <Setter TargetName="box" Property="BorderThickness" Value="{DynamicResource semantic.stroke.focus}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.disabled}" />
+                            <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource semantic.color.border.disabled}" />
+                            <Setter TargetName="box" Property="Background" Value="{DynamicResource semantic.color.surface.disabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="TextBox">
+        <Setter Property="FontFamily" Value="{DynamicResource font.body}" />
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.body.size}" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.primary}" />
+        <Setter Property="Background" Value="{DynamicResource semantic.color.surface.panel}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.border.interactive}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource semantic.color.text.primary}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource semantic.color.text.link}" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <c:BevelBorder x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                   Bevel="{DynamicResource semantic.shape.bevel.small}">
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False" />
+                    </c:BevelBorder>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource semantic.color.focus.ring}" />
+                            <Setter TargetName="bd" Property="BorderThickness" Value="{DynamicResource semantic.stroke.focus}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.secondary}" />
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource semantic.color.border.disabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+      Liste déroulante (ajout Techmis .NET 1.2.000) : non éditable, à appliquer par Style="{DynamicResource ComboBox.Olds}".
+      Style nommé, et non implicite : les listes existantes des autres outils ne changent pas.
+      Élément choisi = coche (jamais la couleur seule) ; élément parcouru au clavier ou à la souris = fond + contour.
+    -->
+    <Style x:Key="ComboBox.Item" TargetType="ComboBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.primary}" />
+        <Setter Property="MinHeight" Value="{DynamicResource density.controlHeight}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBoxItem">
+                    <Border x:Name="bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" Padding="6,2">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Path x:Name="mark" Data="M3,8 L7,12 L15,3" Width="18" Height="16" Stretch="None" StrokeThickness="2.5" Visibility="Hidden"
+                                  Stroke="{DynamicResource semantic.color.text.primary}" VerticalAlignment="Center" />
+                            <ContentPresenter Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center" RecognizesAccessKey="False" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="mark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource semantic.color.action.icon.hover}" />
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource semantic.color.focus.ring}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.disabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ComboBox.Olds" TargetType="ComboBox">
+        <Setter Property="FontFamily" Value="{DynamicResource font.body}" />
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.body.size}" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.primary}" />
+        <Setter Property="Background" Value="{DynamicResource semantic.color.surface.panel}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.border.interactive}" />
+        <Setter Property="MinHeight" Value="{DynamicResource density.controlHeight}" />
+        <Setter Property="Padding" Value="10,4" />
+        <Setter Property="MaxDropDownHeight" Value="320" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="ItemContainerStyle" Value="{StaticResource ComboBox.Item}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <c:BevelBorder x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                       BorderThickness="1" Bevel="{DynamicResource semantic.shape.bevel.small}" />
+                        <Grid Margin="{TemplateBinding Padding}" IsHitTestVisible="False">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" VerticalAlignment="Center" />
+                            <Path Grid.Column="1" Data="{DynamicResource icon.CaretDown}" Width="16" Height="16" Stretch="Uniform" Margin="8,0,0,0"
+                                  VerticalAlignment="Center" Fill="{TemplateBinding Foreground}" />
+                        </Grid>
+                        <!-- Zone cliquable transparente sur toute la surface -->
+                        <ToggleButton Focusable="False" ClickMode="Press"
+                                      IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton"><Border Background="Transparent" /></ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True"
+                               Focusable="False" PopupAnimation="None">
+                            <c:BevelBorder Background="{DynamicResource semantic.color.surface.card}" BorderBrush="{DynamicResource semantic.color.border.interactive}"
+                                           BorderThickness="1" Bevel="{DynamicResource semantic.shape.bevel.small}" Padding="2"
+                                           MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                                </ScrollViewer>
+                            </c:BevelBorder>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource semantic.color.text.link}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource semantic.color.focus.ring}" />
+                            <Setter TargetName="bd" Property="BorderThickness" Value="{DynamicResource semantic.stroke.focus}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.disabled}" />
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource semantic.color.surface.disabled}" />
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource semantic.color.border.disabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Journal technique : police mono (jeton semantic.font.family.mono), lecture seule, sélectionnable pour copier -->
+    <Style x:Key="Text.Mono" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="FontFamily" Value="{DynamicResource font.mono}" />
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.technical.size}" />
+        <Setter Property="IsReadOnly" Value="True" />
+        <Setter Property="IsReadOnlyCaretVisible" Value="False" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="Background" Value="{DynamicResource semantic.color.surface.background}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.border.decorative}" />
+    </Style>
+
+    <!-- ── Infobulle ───────────────────────────────────────────────────────────── -->
+    <Style TargetType="ToolTip">
+        <Setter Property="FontFamily" Value="{DynamicResource font.body}" />
+        <Setter Property="FontSize" Value="{DynamicResource semantic.typography.description.size}" />
+        <Setter Property="Foreground" Value="{DynamicResource semantic.color.text.primary}" />
+        <Setter Property="Background" Value="{DynamicResource semantic.color.surface.card}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource semantic.color.border.interactive}" />
+        <Setter Property="MaxWidth" Value="380" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToolTip">
+                    <c:BevelBorder Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                   Bevel="{DynamicResource semantic.shape.bevel.small}" Padding="10,6">
+                        <ContentPresenter>
+                            <ContentPresenter.Resources>
+                                <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
+                    </c:BevelBorder>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ── Barre de défilement fine (pas de barre système blanche) ─────────────── -->
+    <Style x:Key="ScrollThumb" TargetType="Thumb">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Rectangle x:Name="r" Fill="{DynamicResource semantic.color.border.interactive}" Width="8" HorizontalAlignment="Center" />
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="r" Property="Fill" Value="{DynamicResource semantic.color.text.link}" /></Trigger>
+                        <Trigger Property="IsDragging" Value="True"><Setter TargetName="r" Property="Fill" Value="{DynamicResource semantic.color.text.link}" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="ScrollBar">
+        <Setter Property="Width" Value="14" />
+        <Setter Property="MinWidth" Value="14" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <Grid Background="{DynamicResource semantic.color.surface.background}">
+                        <Rectangle Fill="{DynamicResource semantic.color.surface.panel}" Width="8" HorizontalAlignment="Center" />
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb><Thumb Style="{StaticResource ScrollThumb}" MinHeight="24" /></Track.Thumb>
+                            <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False" /></Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False" /></Track.IncreaseRepeatButton>
+                        </Track>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Barre de progression : piste et remplissage des jetons -->
+    <Style TargetType="c:GaugeBar">
+        <Setter Property="Height" Value="8" />
+        <Setter Property="TrackBrush" Value="{DynamicResource semantic.color.surface.selected}" />
+        <Setter Property="FillBrush" Value="{DynamicResource semantic.color.text.link}" />
+    </Style>
+
+</ResourceDictionary>

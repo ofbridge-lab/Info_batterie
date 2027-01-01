@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- MOTEUR : portage C# du moteur batterie 2.7.000 (projet\Battery_Monitor.ps1).
+       Zéro UI. Les calculs (santé, garde-fou firmware, cycles, verdict, usure, charge) sont des fonctions pures testées ;
+       les accès Windows (powercfg, WMI, fichier partagé) sont isolés dans Sources\. -->
+  <PropertyGroup>
+    <AssemblyName>OfbridgeLab.Battery.Engine</AssemblyName>
+    <RootNamespace>OfbridgeLab.Battery.Engine</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Management" />
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+
+</Project>

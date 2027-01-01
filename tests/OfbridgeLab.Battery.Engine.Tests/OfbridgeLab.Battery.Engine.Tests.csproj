@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests du moteur : chaque règle reprise du moteur PowerShell 2.7.000 avec un cas mesuré (HP Spectre, multi-batterie,
+       firmware muet…). Outillage de test seulement : rien de ce projet n'est livré. -->
+  <PropertyGroup>
+    <AssemblyName>OfbridgeLab.Battery.Engine.Tests</AssemblyName>
+    <RootNamespace>OfbridgeLab.Battery.Engine.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="MSTest.TestAdapter" Version="3.6.1" />
+    <PackageReference Include="MSTest.TestFramework" Version="3.6.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OfbridgeLab.Battery.Engine\OfbridgeLab.Battery.Engine.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,11 @@
+<Application x:Class="OfbridgeLab.BatteryMonitor.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnMainWindowClose">
+    <!--
+      Ressources OLDS 1.3.1 (jetons, icônes, thème, styles communs, polices) : bibliothèque commune du design system
+      OfbridgeLab.Olds.Wpf, chargée par OldsResources.Install dans App.OnStartup.
+      Styles propres à Battery Monitor (graphiques, bouton d'ouverture) : Themes\BatteryMonitor.xaml, ajouté juste après.
+    -->
+    <Application.Resources />
+</Application>
