@@ -87,7 +87,7 @@ Après une installation récente de Windows, l'historique peut être trop court 
 
 ## 📦 Installation
 
-1. Télécharge `BatteryMonitor_3.0.005_SFX.exe` depuis les [**Releases**](../../releases).
+1. Télécharge `BatteryMonitor_3.0.005.exe` depuis les [**Releases**](../../releases).
 2. Lance-le et choisis où extraire le dossier `BatteryMonitor` : rien n'est installé.
 3. Ouvre ce dossier et lance `BatteryMonitor.exe`.
 
