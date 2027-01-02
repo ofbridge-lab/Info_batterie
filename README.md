@@ -26,6 +26,14 @@ Battery Monitor affiche en un écran ce qui compte pour la batterie d'un PC port
   <img src="docs/01-fenetre.png" width="480" alt="Fenêtre principale, données simulées">
 </div>
 
+## 🎬 En vidéo
+
+<div align="center">
+  <a href="https://youtu.be/AwhxCuLjGvc"><img src="docs/video.jpg" width="640" alt="Voir la vidéo de présentation de Battery Monitor sur YouTube"></a>
+
+**[▶ Voir la présentation sur YouTube](https://youtu.be/AwhxCuLjGvc)**
+</div>
+
 ## 🆕 La version 3
 
 La 3.0 est une réécriture en **C# / WPF** de la version PowerShell, avec le même moteur de diagnostic et une nouvelle interface : thèmes clair et sombre, adaptation aux petits écrans, graphiques dans une fenêtre centrale.
